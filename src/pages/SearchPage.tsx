@@ -19,6 +19,7 @@ export const SearchPage: React.FC<{ onWatchTogether: (movie: MovieItem) => void 
   const [genre, setGenre] = useState('All');
   const [year, setYear] = useState('');
   const [minRating, setMinRating] = useState('0');
+  const [freeOnly, setFreeOnly] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(rawQuery), 260);
@@ -39,12 +40,27 @@ export const SearchPage: React.FC<{ onWatchTogether: (movie: MovieItem) => void 
     },
   });
 
-  const results = data?.movies ?? [];
+  const results = (data?.movies ?? []).filter((m) =>
+    freeOnly ? Boolean(m.hlsUrl || m.mp4Url || m.embedUrl || m.licenseBadge) : true,
+  );
 
   return (
     <main className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-8 sm:py-10 space-y-8">
       <div className="space-y-4">
-        <h1 className="font-display text-3xl sm:text-4xl font-bold">Search Catalog</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="font-display text-3xl sm:text-4xl font-bold">Search Catalog</h1>
+          <button
+            type="button"
+            onClick={() => setFreeOnly((v) => !v)}
+            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+              freeOnly
+                ? 'bg-[#F59E0B] text-black'
+                : 'bg-[var(--af-surface)] border border-[var(--af-border)] text-[var(--af-text-muted)] hover:text-[var(--af-text)]'
+            }`}
+          >
+            {freeOnly ? 'Showing: Free .m3u8 & Full Movies' : 'Filter: Free .m3u8 & Full Movies'}
+          </button>
+        </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
           <div className="lg:col-span-6 relative">
@@ -97,10 +113,16 @@ export const SearchPage: React.FC<{ onWatchTogether: (movie: MovieItem) => void 
               className="w-full min-h-[46px] px-3.5 rounded-xl bg-[var(--af-surface)] border border-[var(--af-border)] text-sm"
             >
               <option value="">Any Year</option>
-              <option value="2025">2025</option>
               <option value="2024">2024</option>
               <option value="2023">2023</option>
               <option value="2022">2022</option>
+              <option value="2021">2021</option>
+              <option value="2020">2020</option>
+              <option value="2019">2019</option>
+              <option value="2018">2018</option>
+              <option value="2017">2017</option>
+              <option value="2014">2014</option>
+              <option value="2013">2013</option>
             </select>
           </div>
 

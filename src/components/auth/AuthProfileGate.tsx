@@ -77,7 +77,7 @@ export const AuthProfileGate: React.FC = () => {
         </main>
 
         <footer className="relative z-10 max-w-6xl w-full mx-auto text-xs text-[#9AA1B2] flex flex-wrap gap-4 justify-between">
-          <span>AllFlix · Ad-Free Legal Cinema</span>
+          <span>WatchFlixer · Ad-Free Legal Cinema</span>
           <span>{t.tmdbDisclaimer}</span>
         </footer>
       </div>

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Lock, Globe, X } from 'lucide-react';
 import { CATALOG_MOVIES } from '../../data/catalog';
 import { MovieItem, PlaybackControlMode, RoomSummary } from '../../types/allflix';
@@ -10,6 +11,24 @@ export const CreateRoomModal: React.FC<{
   onCreated: (room: RoomSummary) => void;
 }> = ({ initialMovie, onClose, onCreated }) => {
   const { activeProfile, firebaseUser, guestId, showToast } = useAppStore();
+  const { data: discoverData } = useQuery({
+    queryKey: ['discover-catalog'],
+    queryFn: async () => {
+      const res = await fetch('/api/tmdb/discover');
+      if (!res.ok) return { movies: CATALOG_MOVIES };
+      return (await res.json()) as { movies: MovieItem[] };
+    },
+    staleTime: 60_000,
+  });
+
+  const availableMovies = useMemo(() => {
+    const base = discoverData?.movies ?? CATALOG_MOVIES;
+    if (initialMovie && !base.some((m) => m.id === initialMovie.id)) {
+      return [initialMovie, ...base];
+    }
+    return base;
+  }, [discoverData?.movies, initialMovie]);
+
   const [movieId, setMovieId] = useState(initialMovie?.id ?? CATALOG_MOVIES[0].id);
   const [name, setName] = useState(
     initialMovie ? `${initialMovie.title} Watch Party` : 'Friday Night Screening',
@@ -102,14 +121,23 @@ export const CreateRoomModal: React.FC<{
             onChange={(e) => {
               const id = e.target.value;
               setMovieId(id);
-              const found = CATALOG_MOVIES.find((m) => m.id === id);
+              const found = availableMovies.find((m) => m.id === id);
               if (found) setName(`${found.title} Watch Party`);
             }}
             className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--af-bg)] border border-[var(--af-border)] text-sm"
           >
-            {CATALOG_MOVIES.map((m) => (
+            {availableMovies.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.title} ({m.year})
+                {m.isLiveChannel
+                  ? ' [LIVE .M3U8]'
+                  : m.hlsUrl
+                    ? ' [.M3U8]'
+                    : m.isVivaFilm
+                      ? ' [PINOY FULL]'
+                      : m.mp4Url || m.embedUrl || m.youtubeId
+                        ? ' [FULL MOVIE]'
+                        : ''}
               </option>
             ))}
           </select>

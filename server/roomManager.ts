@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import {
   AvatarKey,
   LightingPreset,
+  MovieItem,
   PlaybackControlMode,
   RoomChatMessage,
   RoomFullState,
@@ -10,6 +11,7 @@ import {
   RoomSummary,
   SeatOccupant,
   SeatPosition3D,
+  StreamSourceType,
 } from '../src/types/allflix';
 import {
   LIGHTING_PRESET_BRIGHTNESS,
@@ -31,6 +33,11 @@ interface InternalRoom {
   movieTitle: string;
   moviePosterUrl: string;
   youtubeId: string;
+  streamType?: StreamSourceType;
+  hlsUrl?: string;
+  mp4Url?: string;
+  embedUrl?: string;
+  isLiveChannel?: boolean;
   hostUserId: string;
   hostName: string;
   isPrivate: boolean;
@@ -64,12 +71,19 @@ export class RoomManager {
     const seats = generateCinemaSeats(64);
     const room: InternalRoom = {
       id: roomId,
-      name: 'Midnight IMAX Premiere: Eclipse Horizon',
+      name: `Midnight Theater: ${featured.title}`,
       code,
       movieId: featured.id,
       movieTitle: featured.title,
       moviePosterUrl: featured.posterUrl,
       youtubeId: featured.youtubeId,
+      streamType:
+        featured.streamType ??
+        (featured.hlsUrl ? 'hls' : featured.mp4Url ? 'mp4' : featured.embedUrl ? 'embed' : 'youtube'),
+      hlsUrl: featured.hlsUrl,
+      mp4Url: featured.mp4Url,
+      embedUrl: featured.embedUrl,
+      isLiveChannel: featured.isLiveChannel,
       hostUserId: 'host-cinema-official',
       hostName: 'AllFlix Theater Host',
       isPrivate: false,
@@ -110,6 +124,7 @@ export class RoomManager {
   async createRoom(input: {
     name: string;
     movieId: string;
+    movie?: MovieItem;
     hostUserId: string;
     hostName: string;
     isPrivate: boolean;
@@ -117,7 +132,7 @@ export class RoomManager {
     maxSeats: number;
     playbackControl: PlaybackControlMode;
   }): Promise<RoomSummary> {
-    const movie = CATALOG_MOVIES.find((m) => m.id === input.movieId) ?? CATALOG_MOVIES[0];
+    const movie = input.movie ?? CATALOG_MOVIES.find((m) => m.id === input.movieId) ?? CATALOG_MOVIES[0];
     const cleanName = sanitizeChatInput(input.name, 64) || `${movie.title} Screening`;
     const cleanHostName = sanitizeChatInput(input.hostName, 32) || 'Host';
     const maxSeats = Math.max(8, Math.min(100, Number(input.maxSeats) || 64));
@@ -139,6 +154,13 @@ export class RoomManager {
       movieTitle: movie.title,
       moviePosterUrl: movie.posterUrl,
       youtubeId: movie.youtubeId,
+      streamType:
+        movie.streamType ??
+        (movie.hlsUrl ? 'hls' : movie.mp4Url ? 'mp4' : movie.embedUrl ? 'embed' : 'youtube'),
+      hlsUrl: movie.hlsUrl,
+      mp4Url: movie.mp4Url,
+      embedUrl: movie.embedUrl,
+      isLiveChannel: movie.isLiveChannel,
       hostUserId: input.hostUserId,
       hostName: cleanHostName,
       isPrivate: Boolean(input.isPrivate),
@@ -503,6 +525,11 @@ export class RoomManager {
       movieTitle: room.movieTitle,
       moviePosterUrl: room.moviePosterUrl,
       youtubeId: room.youtubeId,
+      streamType: room.streamType,
+      hlsUrl: room.hlsUrl,
+      mp4Url: room.mp4Url,
+      embedUrl: room.embedUrl,
+      isLiveChannel: room.isLiveChannel,
       hostUserId: room.hostUserId,
       hostName: room.hostName,
       isPrivate: room.isPrivate,

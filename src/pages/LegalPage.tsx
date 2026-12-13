@@ -6,14 +6,14 @@ export const LegalPage: React.FC = () => {
       <div className="space-y-2">
         <h1 className="font-display text-3xl sm:text-4xl font-bold">Legal, Terms &amp; Attribution</h1>
         <p className="text-sm text-[var(--af-text-muted)]">
-          AllFlix operates strictly with legal metadata APIs and authorized embedded video playback.
+          WatchFlixer operates strictly with legal metadata APIs and authorized embedded video playback.
         </p>
       </div>
 
-      <section className="rounded-2xl bg-[var(--af-surface)] border border-[var(--af-border)] p-6 sm:p-8 space-y-3">
+      <section id="about" className="rounded-2xl bg-[var(--af-surface)] border border-[var(--af-border)] p-6 sm:p-8 space-y-3">
         <h2 className="font-display text-xl font-bold">Content &amp; Streaming Disclaimer</h2>
         <p className="text-sm text-[var(--af-text-muted)] leading-relaxed">
-          AllFlix does not host any video files. All trailers, open-cinema films, and official Viva Films titles are streamed directly through the official YouTube IFrame Player API from verified rights-holder uploads. If a rights holder disables embedding, AllFlix provides a direct link to watch on YouTube.
+          WatchFlixer does not host any video files. All trailers, open-cinema films, and official Viva Films titles are streamed directly through the official YouTube IFrame Player API from verified rights-holder uploads. If a rights holder disables embedding, WatchFlixer provides a direct link to watch on YouTube.
         </p>
       </section>
 
@@ -27,10 +27,10 @@ export const LegalPage: React.FC = () => {
         </p>
       </section>
 
-      <section className="rounded-2xl bg-[var(--af-surface)] border border-[var(--af-border)] p-6 sm:p-8 space-y-3">
+      <section id="privacy" className="rounded-2xl bg-[var(--af-surface)] border border-[var(--af-border)] p-6 sm:p-8 space-y-3">
         <h2 className="font-display text-xl font-bold">Privacy &amp; Safety</h2>
         <p className="text-sm text-[var(--af-text-muted)] leading-relaxed">
-          AllFlix runs an ad-free, tracker-free experience. Authenticated user profiles, My List bookmarks, and playback progress are stored privately per user in Firebase Firestore under owner-only access rules. Watch Together chat is sanitized against XSS, filtered for profanity, and supports per-user blocking and abuse reporting.
+          WatchFlixer runs an ad-free, tracker-free experience. Authenticated user profiles, My List bookmarks, and playback progress are stored privately per user in Firebase Firestore under owner-only access rules. Watch Together chat is sanitized against XSS, filtered for profanity, and supports per-user blocking and abuse reporting.
         </p>
       </section>
     </main>

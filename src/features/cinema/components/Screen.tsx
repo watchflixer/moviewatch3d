@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Html } from '@react-three/drei';
+import { CinemaHtml } from './CinemaHtml';
 import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { HALL_DIMENSIONS } from '../utils/cinemaConstants';
@@ -164,7 +164,7 @@ export const Screen: React.FC<ScreenProps> = ({
 
       {/* CSS3D / Drei Transform HTML Layer for Live YouTube IFrame inside 3D World */}
       {showYoutubeOnScreen && (
-        <Html
+        <CinemaHtml
           transform
           position={[0, HALL_DIMENSIONS.screenY, HALL_DIMENSIONS.screenZ + 0.12]}
           distanceFactor={8.2}
@@ -192,7 +192,7 @@ export const Screen: React.FC<ScreenProps> = ({
               youtubeMountNode
             )}
           </div>
-        </Html>
+        </CinemaHtml>
       )}
 
       {/* Dynamic Screen Glow Bounce Light on Front Rows & Ceiling */}

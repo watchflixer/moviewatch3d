@@ -2,34 +2,19 @@ import React from 'react';
 import { AvatarKey } from '../../types/allflix';
 
 export const BrandLogo: React.FC<{ size?: 'sm' | 'md' | 'lg' }> = ({ size = 'md' }) => {
-  const height = size === 'lg' ? 38 : size === 'sm' ? 22 : 28;
   const textClass =
-    size === 'lg' ? 'text-3xl tracking-tight' : size === 'sm' ? 'text-lg tracking-tight' : 'text-2xl tracking-tight';
+    size === 'lg'
+      ? 'text-4xl sm:text-5xl tracking-[0.06em]'
+      : size === 'sm'
+        ? 'text-xl tracking-[0.05em]'
+        : 'text-2xl tracking-[0.05em]';
 
   return (
-    <span className="inline-flex items-center gap-2.5 select-none whitespace-nowrap shrink-0">
-      <svg
-        width={height}
-        height={height}
-        viewBox="0 0 36 36"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id="allflix-grad" x1="2" y1="2" x2="34" y2="34" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#E50914" />
-            <stop offset="100%" stopColor="#F59E0B" />
-          </linearGradient>
-        </defs>
-        <rect x="2" y="2" width="32" height="32" rx="8" fill="url(#allflix-grad)" />
-        <path d="M13.5 10.5L25 18L13.5 25.5V10.5Z" fill="#0B0B0F" />
-        <path d="M13.5 10.5L19.5 18L13.5 25.5V10.5Z" fill="#FFFFFF" fillOpacity="0.92" />
-      </svg>
-      <span className={`font-display font-extrabold ${textClass}`}>
-        <span className="text-slate-950 dark:text-white">All</span>
-        <span className="bg-gradient-to-r from-[#E50914] to-[#F59E0B] bg-clip-text text-transparent">Flix</span>
-      </span>
+    <span
+      className={`inline-block font-display font-extrabold uppercase select-none whitespace-nowrap shrink-0 leading-none ${textClass}`}
+    >
+      <span className="text-slate-950 dark:text-white">WATCH</span>
+      <span className="text-[#E50914]">FLIXER</span>
     </span>
   );
 };

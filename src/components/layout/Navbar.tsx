@@ -22,7 +22,7 @@ export const Navbar: React.FC = () => {
       <header className="sticky top-0 z-30 h-16 border-b border-[var(--af-border)] bg-[var(--af-bg)]/90 backdrop-blur-md">
         <div className="max-w-[1440px] mx-auto h-full px-4 sm:px-8 lg:px-12 flex items-center justify-between gap-8">
           {/* Zone 1: Brand Wordmark */}
-          <Link to="/" aria-label="AllFlix Home" className="whitespace-nowrap shrink-0">
+          <Link to="/" aria-label="WatchFlixer Home" className="whitespace-nowrap shrink-0">
             <BrandLogo size="sm" />
           </Link>
 

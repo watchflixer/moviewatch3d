@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { io, Socket } from 'socket.io-client';
+import Hls from 'hls.js';
 import {
   Armchair,
   Check,
@@ -18,6 +19,7 @@ import {
   PanelRightOpen,
   Pause,
   Play,
+  Radio,
   RotateCcw,
   Send,
   ShieldBan,
@@ -110,14 +112,25 @@ export const WatchTogetherRoomPage: React.FC = () => {
   const [reactions, setReactions] = useState<FloatingReaction[]>([]);
   const typingTimeoutRef = useRef<number | null>(null);
 
-  // Synced YouTube Player
-  const ytMountRef = useRef<HTMLDivElement | null>(null);
+  // Synced Media Player (separate DOM mount containers for 3D CinemaHtml vs Theater mode)
+  const [yt3dMountEl, setYt3dMountEl] = useState<HTMLDivElement | null>(null);
+  const [ytTheaterMountEl, setYtTheaterMountEl] = useState<HTMLDivElement | null>(null);
   const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
+  const hlsVideoRef = useRef<HTMLVideoElement | null>(null);
+  const hlsInstanceRef = useRef<Hls | null>(null);
   const [ytReady, setYtReady] = useState(false);
+  const [hlsReady, setHlsReady] = useState(false);
   const [ytBlocked, setYtBlocked] = useState(false);
   const [localTime, setLocalTime] = useState(0);
   const [duration, setDuration] = useState(600);
   const suppressSyncEmitRef = useRef(false);
+
+  const [mp4FallbackEmbed, setMp4FallbackEmbed] = useState(false);
+
+  const roomStreamType = roomState
+    ? roomState.streamType ??
+      (roomState.hlsUrl ? 'hls' : roomState.mp4Url ? 'mp4' : roomState.embedUrl ? 'embed' : 'youtube')
+    : 'youtube';
 
   const myParticipant = useMemo(
     () => roomState?.participants.find((p) => p.userId === myUserId) ?? null,
@@ -258,48 +271,202 @@ export const WatchTogetherRoomPage: React.FC = () => {
   const showYoutubeIn3D = viewMode === '3d' && cameraMode === 'seated';
   const playerSurfaceMode =
     viewMode === 'theater' ? 'theater' : showYoutubeIn3D ? '3d-screen' : 'none';
+  const activeMountEl =
+    playerSurfaceMode === 'theater'
+      ? ytTheaterMountEl
+      : playerSurfaceMode === '3d-screen'
+        ? yt3dMountEl
+        : null;
 
-  // Mount single synced YouTube IFrame Player onto whichever stage surface is active
+  const handleFallbackTo2D = useCallback(() => setViewMode('2d'), []);
+  const youtube3dMountNode = useMemo(
+    () => <div ref={setYt3dMountEl} className="w-full h-full" />,
+    [],
+  );
+
+  // Mount synced media player (HLS .m3u8, Direct Full MP4, Official Embed, or YouTube) onto whichever stage surface is active
   useEffect(() => {
-    if (!roomState?.youtubeId || playerSurfaceMode === 'none') return;
+    setYtBlocked(false);
+    setMp4FallbackEmbed(false);
+  }, [roomState?.youtubeId, roomState?.hlsUrl, roomState?.mp4Url, roomState?.embedUrl, roomStreamType]);
+
+  useEffect(() => {
+    if (!roomState || playerSurfaceMode === 'none' || !activeMountEl) return;
+
+    // 1. Legal HLS (.m3u8) stream via hls.js
+    if (roomStreamType === 'hls' && roomState.hlsUrl) {
+      let active = true;
+      setHlsReady(false);
+      activeMountEl.innerHTML = '';
+
+      const video = document.createElement('video');
+      video.className = 'w-full h-full object-contain bg-black';
+      video.playsInline = true;
+      video.muted = audioMuted;
+      video.volume = masterVolume;
+      activeMountEl.appendChild(video);
+      hlsVideoRef.current = video;
+
+      const onMeta = () => {
+        if (!active) return;
+        setHlsReady(true);
+        if (!roomState.isLiveChannel && Number.isFinite(video.duration) && video.duration > 0) {
+          setDuration(video.duration);
+        }
+      };
+      video.addEventListener('loadedmetadata', onMeta);
+
+      if (Hls.isSupported()) {
+        const hls = new Hls({
+          enableWorker: true,
+          lowLatencyMode: Boolean(roomState.isLiveChannel),
+        });
+        hlsInstanceRef.current = hls;
+        hls.loadSource(roomState.hlsUrl);
+        hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          if (active) setHlsReady(true);
+        });
+        let retried = false;
+        hls.on(Hls.Events.ERROR, (_evt, data) => {
+          if (!active || !data.fatal) return;
+          if (!retried && data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+            retried = true;
+            hls.startLoad();
+          } else {
+            setYtBlocked(true);
+          }
+        });
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = roomState.hlsUrl;
+      } else {
+        setYtBlocked(true);
+      }
+
+      return () => {
+        active = false;
+        video.removeEventListener('loadedmetadata', onMeta);
+        if (hlsInstanceRef.current) {
+          hlsInstanceRef.current.destroy();
+          hlsInstanceRef.current = null;
+        }
+        video.removeAttribute('src');
+        video.load();
+        hlsVideoRef.current = null;
+        setHlsReady(false);
+      };
+    }
+
+    // 1b. Direct Full-Length MP4 (e.g. Internet Archive Public Domain Feature)
+    if (roomStreamType === 'mp4' && roomState.mp4Url) {
+      let active = true;
+      setHlsReady(false);
+      activeMountEl.innerHTML = '';
+
+      const video = document.createElement('video');
+      video.className = 'w-full h-full object-contain bg-black';
+      video.playsInline = true;
+      video.preload = 'metadata';
+      video.muted = audioMuted;
+      video.volume = masterVolume;
+      video.src = roomState.mp4Url;
+      activeMountEl.appendChild(video);
+      hlsVideoRef.current = video;
+
+      const onMeta = () => {
+        if (!active) return;
+        setHlsReady(true);
+        if (Number.isFinite(video.duration) && video.duration > 0) {
+          setDuration(video.duration);
+        }
+      };
+
+      const onError = () => {
+        if (!active) return;
+        hlsVideoRef.current = null;
+        setHlsReady(false);
+        if (roomState.embedUrl) {
+          setMp4FallbackEmbed(true);
+          activeMountEl.innerHTML = '';
+          const iframe = document.createElement('iframe');
+          iframe.src = roomState.embedUrl;
+          iframe.title = roomState.movieTitle;
+          iframe.allow = 'autoplay; fullscreen; encrypted-media';
+          iframe.allowFullscreen = true;
+          iframe.className = 'w-full h-full border-0 bg-black';
+          activeMountEl.appendChild(iframe);
+        } else {
+          setYtBlocked(true);
+        }
+      };
+
+      video.addEventListener('loadedmetadata', onMeta);
+      video.addEventListener('error', onError);
+
+      return () => {
+        active = false;
+        video.removeEventListener('loadedmetadata', onMeta);
+        video.removeEventListener('error', onError);
+        video.removeAttribute('src');
+        video.load();
+        hlsVideoRef.current = null;
+        setHlsReady(false);
+      };
+    }
+
+    // 2. Legal Official Embed (e.g. Internet Archive Public Domain Full Movie)
+    if (roomStreamType === 'embed' && roomState.embedUrl) {
+      activeMountEl.innerHTML = '';
+      const iframe = document.createElement('iframe');
+      iframe.src = roomState.embedUrl;
+      iframe.title = roomState.movieTitle;
+      iframe.allow = 'autoplay; fullscreen; encrypted-media';
+      iframe.allowFullscreen = true;
+      iframe.className = 'w-full h-full border-0 bg-black';
+      activeMountEl.appendChild(iframe);
+
+      return () => {
+        activeMountEl.innerHTML = '';
+      };
+    }
+
+    // 3. Official YouTube IFrame Player
+    if (!roomState.youtubeId) return;
     let active = true;
 
-    const timer = window.setTimeout(() => {
-      loadYouTubeIframeAPI().then(() => {
-        if (!active || !ytMountRef.current || !window.YT?.Player) return;
-        const el = document.createElement('div');
-        el.className = 'w-full h-full';
-        ytMountRef.current.innerHTML = '';
-        ytMountRef.current.appendChild(el);
+    loadYouTubeIframeAPI().then(() => {
+      if (!active || !activeMountEl.isConnected || !window.YT?.Player) return;
+      const el = document.createElement('div');
+      el.className = 'w-full h-full';
+      activeMountEl.innerHTML = '';
+      activeMountEl.appendChild(el);
 
-        ytPlayerRef.current = new window.YT.Player(el, {
-          videoId: roomState.youtubeId,
-          playerVars: {
-            autoplay: 0,
-            controls: 1,
-            modestbranding: 1,
-            rel: 0,
-            enablejsapi: 1,
-            origin: window.location.origin,
+      ytPlayerRef.current = new window.YT.Player(el, {
+        videoId: roomState.youtubeId,
+        playerVars: {
+          autoplay: 0,
+          controls: 1,
+          modestbranding: 1,
+          rel: 0,
+          enablejsapi: 1,
+          origin: window.location.origin,
+        },
+        events: {
+          onReady: (e) => {
+            if (!active) return;
+            setYtReady(true);
+            const d = e.target.getDuration();
+            if (d > 0) setDuration(d);
           },
-          events: {
-            onReady: (e) => {
-              if (!active) return;
-              setYtReady(true);
-              const d = e.target.getDuration();
-              if (d > 0) setDuration(d);
-            },
-            onError: () => {
-              if (active) setYtBlocked(true);
-            },
+          onError: () => {
+            if (active) setYtBlocked(true);
           },
-        });
+        },
       });
-    }, 80);
+    });
 
     return () => {
       active = false;
-      window.clearTimeout(timer);
       try {
         ytPlayerRef.current?.destroy();
       } catch {
@@ -308,11 +475,40 @@ export const WatchTogetherRoomPage: React.FC = () => {
       ytPlayerRef.current = null;
       setYtReady(false);
     };
-  }, [roomState?.youtubeId, playerSurfaceMode]);
+  }, [roomState?.youtubeId, roomState?.hlsUrl, roomState?.mp4Url, roomState?.embedUrl, roomState?.isLiveChannel, roomStreamType, playerSurfaceMode, activeMountEl]);
 
-  // Synchronize YouTube player with authoritative room playback state + drift check
+  // Keep HLS/MP4 volume/mute synced with room audio controls
   useEffect(() => {
-    if (!ytReady || !ytPlayerRef.current || !roomState?.playback) return;
+    const video = hlsVideoRef.current;
+    if (!video) return;
+    video.muted = audioMuted;
+    video.volume = masterVolume;
+  }, [audioMuted, masterVolume, hlsReady]);
+
+  // Synchronize HLS or YouTube player with authoritative room playback state + drift check
+  useEffect(() => {
+    if (!roomState?.playback) return;
+
+    if ((roomStreamType === 'hls' || roomStreamType === 'mp4') && hlsReady && hlsVideoRef.current) {
+      const video = hlsVideoRef.current;
+      const expected = computeSyncedTime(roomState.playback, Date.now());
+      if (!roomState.isLiveChannel && shouldSeekForDrift(video.currentTime, expected, 1.5)) {
+        video.currentTime = expected;
+      }
+      if (roomState.playback.isPlaying) {
+        if (video.paused) {
+          video.play().catch(() => {
+            video.muted = true;
+            video.play().catch(() => undefined);
+          });
+        }
+      } else if (!video.paused) {
+        video.pause();
+      }
+      return;
+    }
+
+    if (!ytReady || !ytPlayerRef.current) return;
     const player = ytPlayerRef.current;
     const expected = computeSyncedTime(roomState.playback, Date.now());
 
@@ -333,7 +529,7 @@ export const WatchTogetherRoomPage: React.FC = () => {
     window.setTimeout(() => {
       suppressSyncEmitRef.current = false;
     }, 300);
-  }, [ytReady, roomState?.playback]);
+  }, [ytReady, hlsReady, roomStreamType, roomState?.isLiveChannel, roomState?.playback]);
 
   // Periodic drift correction & timeline UI tick
   useEffect(() => {
@@ -341,6 +537,17 @@ export const WatchTogetherRoomPage: React.FC = () => {
       if (!roomState?.playback) return;
       const expected = computeSyncedTime(roomState.playback, Date.now());
       setLocalTime(expected);
+
+      if ((roomStreamType === 'hls' || roomStreamType === 'mp4') && hlsReady && hlsVideoRef.current && roomState.playback.isPlaying) {
+        const video = hlsVideoRef.current;
+        if (!roomState.isLiveChannel && shouldSeekForDrift(video.currentTime, expected, 2.2)) {
+          video.currentTime = expected;
+        }
+        if (!roomState.isLiveChannel && Number.isFinite(video.duration) && video.duration > 0) {
+          setDuration(video.duration);
+        }
+        return;
+      }
 
       if (ytReady && ytPlayerRef.current && roomState.playback.isPlaying) {
         try {
@@ -356,7 +563,7 @@ export const WatchTogetherRoomPage: React.FC = () => {
       }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [ytReady, roomState?.playback]);
+  }, [ytReady, hlsReady, roomStreamType, roomState?.isLiveChannel, roomState?.playback]);
 
   // Push-to-talk Spacebar listener when voice PTT enabled
   useEffect(() => {
@@ -425,7 +632,12 @@ export const WatchTogetherRoomPage: React.FC = () => {
   const handlePlaybackToggle = () => {
     if (!roomState || !canControlPlayback) return;
     const nextPlaying = !roomState.playback.isPlaying;
-    const t = ytPlayerRef.current && ytReady ? ytPlayerRef.current.getCurrentTime() : localTime;
+    const t =
+      (roomStreamType === 'hls' || roomStreamType === 'mp4') && hlsVideoRef.current
+        ? hlsVideoRef.current.currentTime || 0
+        : ytPlayerRef.current && ytReady
+          ? ytPlayerRef.current.getCurrentTime()
+          : localTime;
     socketRef.current?.emit('playback:update', {
       roomId: roomState.id,
       isPlaying: nextPlaying,
@@ -435,9 +647,13 @@ export const WatchTogetherRoomPage: React.FC = () => {
   };
 
   const handleSeek = (nextSec: number) => {
-    if (!roomState || !canControlPlayback) return;
+    if (!roomState || !canControlPlayback || roomState.isLiveChannel) return;
     setLocalTime(nextSec);
-    ytPlayerRef.current?.seekTo(nextSec, true);
+    if ((roomStreamType === 'hls' || roomStreamType === 'mp4') && hlsVideoRef.current) {
+      hlsVideoRef.current.currentTime = nextSec;
+    } else {
+      ytPlayerRef.current?.seekTo(nextSec, true);
+    }
     socketRef.current?.emit('playback:update', {
       roomId: roomState.id,
       isPlaying: roomState.playback.isPlaying,
@@ -591,6 +807,16 @@ export const WatchTogetherRoomPage: React.FC = () => {
             <span>Code: {roomState.code}</span>
             <span aria-hidden="true">·</span>
             <span>{roomState.movieTitle}</span>
+            {roomStreamType === 'hls' && (
+              <span className="px-1.5 py-0.5 rounded bg-[#E50914]/20 text-[#E50914] text-[10px] font-bold">
+                {roomState.isLiveChannel ? 'LIVE .M3U8' : 'HLS .M3U8'}
+              </span>
+            )}
+            {(roomStreamType === 'mp4' || roomStreamType === 'embed') && (
+              <span className="px-1.5 py-0.5 rounded bg-[#F59E0B]/20 text-[#F59E0B] text-[10px] font-bold">
+                FULL MOVIE
+              </span>
+            )}
             <span aria-hidden="true">·</span>
             <span>{roomState.participants.length} in hall</span>
           </div>
@@ -684,10 +910,10 @@ export const WatchTogetherRoomPage: React.FC = () => {
               lightBrightness={roomState.lightBrightness ?? LIGHTING_PRESET_BRIGHTNESS[roomState.lighting]}
               isPlaying={roomState.playback.isPlaying}
               showYoutubeOnScreen={showYoutubeIn3D}
-              youtubeMountNode={<div ref={ytMountRef} className="w-full h-full" />}
+              youtubeMountNode={youtube3dMountNode}
               reactions={reactions}
               onSelectSeat={handleSelectSeat}
-              onFallbackTo2D={() => setViewMode('2d')}
+              onFallbackTo2D={handleFallbackTo2D}
             />
           </div>
 
@@ -696,20 +922,37 @@ export const WatchTogetherRoomPage: React.FC = () => {
             <div className="absolute inset-0 p-4 sm:p-8 flex items-center justify-center bg-[#07070C]">
               {ytBlocked ? (
                 <div className="w-full h-full max-w-5xl aspect-video rounded-xl bg-[#14151C] border border-white/10 flex flex-col items-center justify-center p-6 text-center gap-3">
-                  <p className="font-display font-bold text-lg">Embed blocked by rights holder</p>
+                  <p className="font-display font-bold text-lg">
+                    {roomStreamType === 'hls'
+                      ? 'Live .m3u8 feed temporarily unreachable'
+                      : roomStreamType === 'mp4' || roomStreamType === 'embed'
+                        ? 'Archive.org stream temporarily unavailable'
+                        : 'Embed blocked by rights holder'}
+                  </p>
                   <a
-                    href={`https://www.youtube.com/watch?v=${roomState.youtubeId}`}
+                    href={
+                      roomStreamType === 'hls' && roomState.hlsUrl
+                        ? roomState.hlsUrl
+                        : (roomStreamType === 'mp4' || roomStreamType === 'embed') &&
+                            (roomState.embedUrl || roomState.mp4Url)
+                          ? (roomState.embedUrl || roomState.mp4Url)!
+                          : `https://www.youtube.com/watch?v=${roomState.youtubeId}`
+                    }
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#E50914] text-sm font-semibold"
                   >
-                    Watch on YouTube
+                    {roomStreamType === 'hls'
+                      ? 'Open .M3U8 Source'
+                      : roomStreamType === 'mp4' || roomStreamType === 'embed'
+                        ? 'Open Archive.org'
+                        : 'Watch on YouTube'}
                     <ExternalLink className="w-4 h-4" />
                   </a>
                 </div>
               ) : (
                 <div className="w-full h-full max-w-5xl aspect-video rounded-xl overflow-hidden bg-black ring-1 ring-white/15">
-                  <div ref={ytMountRef} className="w-full h-full" />
+                  <div ref={setYtTheaterMountEl} className="w-full h-full" />
                 </div>
               )}
             </div>
@@ -845,22 +1088,35 @@ export const WatchTogetherRoomPage: React.FC = () => {
                   >
                     {roomState.playback.isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                   </button>
-                  <span className="text-[11px] font-mono-tabular text-[#9AA1B2] w-11 text-right">
-                    {formatSec(localTime)}
-                  </span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={Math.max(1, duration)}
-                    value={Math.min(duration, localTime)}
-                    disabled={!canControlPlayback}
-                    aria-label="Room playback timeline"
-                    onChange={(e) => handleSeek(Number(e.target.value))}
-                    className="flex-1 accent-[#E50914] cursor-pointer"
-                  />
-                  <span className="text-[11px] font-mono-tabular text-[#9AA1B2] w-11">
-                    {formatSec(duration)}
-                  </span>
+                  {roomState.isLiveChannel ? (
+                    <div className="flex-1 flex items-center gap-2 text-xs text-white/85 px-1">
+                      <Radio className="w-3.5 h-3.5 text-[#E50914]" />
+                      <span className="font-semibold">Live 24/7 .M3U8 Channel</span>
+                    </div>
+                  ) : roomStreamType === 'embed' || mp4FallbackEmbed ? (
+                    <div className="flex-1 text-xs text-[#9AA1B2] px-1">
+                      Use the Archive.org screen player controls directly when seated or in Screen view.
+                    </div>
+                  ) : (
+                    <>
+                      <span className="text-[11px] font-mono-tabular text-[#9AA1B2] w-11 text-right">
+                        {formatSec(localTime)}
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={Math.max(1, duration)}
+                        value={Math.min(duration, localTime)}
+                        disabled={!canControlPlayback}
+                        aria-label="Room playback timeline"
+                        onChange={(e) => handleSeek(Number(e.target.value))}
+                        className="flex-1 accent-[#E50914] cursor-pointer"
+                      />
+                      <span className="text-[11px] font-mono-tabular text-[#9AA1B2] w-11">
+                        {formatSec(duration)}
+                      </span>
+                    </>
+                  )}
                 </div>
 
                 {/* Lighting, Brightness, Reactions, Audio, Voice & Quality Row */}

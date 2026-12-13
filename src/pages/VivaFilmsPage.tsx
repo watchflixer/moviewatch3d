@@ -42,13 +42,13 @@ export const VivaFilmsPage: React.FC<{ onWatchTogether: (movie: MovieItem) => vo
         <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between gap-6">
           <div className="space-y-3">
             <p className="text-xs font-semibold tracking-wider text-[#F59E0B]">
-              OFFICIAL CHANNEL PARTNER EMBEDS
+              VIVA FILMS &amp; TAGALOG FULL MOVIES · LIVE PH .M3U8
             </p>
             <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight">
-              Viva Films Cinema Collection
+              Tagalog Full Movies &amp; Viva Films Showcase
             </h1>
             <p className="text-sm sm:text-base text-[var(--af-text-muted)] leading-relaxed max-w-xl">
-              Stream officially uploaded Viva Films features, Manila neo-noirs, and contemporary dramas via authorized YouTube channel embeds—completely free, legal, and ready for Watch Together rooms.
+              Stream official full-length Tagalog movies from Viva Films, ABS-CBN Star Cinema, Regal Entertainment, GMA Pictures, and TBA Studios plus live Philippine broadcast feeds—100% free, legal, and Watch Together ready.
             </p>
           </div>
 
@@ -108,7 +108,7 @@ export const VivaFilmsPage: React.FC<{ onWatchTogether: (movie: MovieItem) => vo
         <SkeletonRow title="Loading Viva Films" />
       ) : (
         <section className="space-y-4">
-          <h2 className="font-display text-2xl font-bold">Available Viva Films Titles</h2>
+          <h2 className="font-display text-2xl font-bold">Available Pinoy Full Movies &amp; Live PH TV</h2>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5">
             {vivaMovies.map((movie) => (
               <MovieCard key={movie.id} movie={movie} onWatchTogether={onWatchTogether} />

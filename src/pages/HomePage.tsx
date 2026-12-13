@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Info, Play, Users, Volume2, VolumeX } from 'lucide-react';
+import { Info, Play, Users } from 'lucide-react';
 import { MovieItem } from '../types/allflix';
 import { CATALOG_MOVIES } from '../data/catalog';
 import { useAppStore } from '../store/useAppStore';
@@ -14,8 +14,6 @@ export const HomePage: React.FC<{ onWatchTogether: (movie: MovieItem) => void }>
   const { language, myListIds, continueWatching, setSelectedMovie, setPlayingMovie, activeProfile } =
     useAppStore();
   const t = getDictionary(language);
-  const [heroPreviewMuted, setHeroPreviewMuted] = useState(true);
-  const [showLiveHeroTrailer, setShowLiveHeroTrailer] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ['discover-catalog'],
@@ -35,22 +33,84 @@ export const HomePage: React.FC<{ onWatchTogether: (movie: MovieItem) => void }>
     return base;
   }, [data, activeProfile?.isKids]);
 
-  const heroMovie = allMovies[0] ?? CATALOG_MOVIES[0];
+  const heroBase = useMemo(
+    () =>
+      allMovies.find((m) => !m.isLiveChannel && Boolean(m.backdropUrl)) ??
+      allMovies.find((m) => Boolean(m.backdropUrl)) ??
+      allMovies[0] ??
+      CATALOG_MOVIES[0],
+    [allMovies],
+  );
 
-  const trending = useMemo(() => allMovies.filter((m) => m.isTrending), [allMovies]);
-  const topRated = useMemo(() => allMovies.filter((m) => m.isTopRated), [allMovies]);
+  const { data: heroMovie } = useQuery({
+    queryKey: ['movie-details', heroBase.id],
+    queryFn: async () => {
+      const res = await fetch(`/api/tmdb/movie/${encodeURIComponent(heroBase.id)}`);
+      if (!res.ok) return heroBase;
+      const body = (await res.json()) as { movie?: MovieItem };
+      return body.movie ?? heroBase;
+    },
+    enabled:
+      heroBase.id.startsWith('pd-') ||
+      heroBase.id.startsWith('pinoy-') ||
+      heroBase.id.startsWith('yt-') ||
+      heroBase.id.startsWith('archive-') ||
+      heroBase.id.startsWith('tmdb-'),
+    initialData: heroBase,
+    staleTime: 5 * 60_000,
+  });
+
+  const liveHlsChannels = useMemo(
+    () => allMovies.filter((m) => m.isLiveChannel && Boolean(m.hlsUrl)),
+    [allMovies],
+  );
+  const trendingFullMovies = useMemo(
+    () => allMovies.filter((m) => !m.isLiveChannel && m.isTrending),
+    [allMovies],
+  );
+  const horrorThrillerMovies = useMemo(
+    () =>
+      allMovies.filter(
+        (m) =>
+          !m.isLiveChannel &&
+          (m.genres.includes('Horror') ||
+            m.genres.includes('Thriller') ||
+            m.genres.includes('Mystery')),
+      ),
+    [allMovies],
+  );
+  const actionSciFiMovies = useMemo(
+    () =>
+      allMovies.filter(
+        (m) =>
+          !m.isLiveChannel &&
+          (m.genres.includes('Action') ||
+            m.genres.includes('Sci-Fi') ||
+            m.genres.includes('Adventure') ||
+            m.genres.includes('Western')),
+      ),
+    [allMovies],
+  );
+  const comedyRomanceAnimation = useMemo(
+    () =>
+      allMovies.filter(
+        (m) =>
+          !m.isLiveChannel &&
+          (m.genres.includes('Comedy') ||
+            m.genres.includes('Romance') ||
+            m.genres.includes('Animation') ||
+            m.genres.includes('Family')),
+      ),
+    [allMovies],
+  );
   const vivaFilms = useMemo(() => allMovies.filter((m) => m.isVivaFilm), [allMovies]);
+  const topRatedFull = useMemo(
+    () => allMovies.filter((m) => !m.isLiveChannel && m.isTopRated),
+    [allMovies],
+  );
   const myListMovies = useMemo(
     () => allMovies.filter((m) => myListIds.includes(m.id)),
     [allMovies, myListIds],
-  );
-  const sciFiMovies = useMemo(
-    () => allMovies.filter((m) => m.genres.includes('Sci-Fi') || m.genres.includes('Mystery')),
-    [allMovies],
-  );
-  const dramaMovies = useMemo(
-    () => allMovies.filter((m) => m.genres.includes('Drama') || m.genres.includes('Romance')),
-    [allMovies],
   );
 
   const continueMovies = useMemo(() => {
@@ -70,21 +130,12 @@ export const HomePage: React.FC<{ onWatchTogether: (movie: MovieItem) => void }>
     <main className="pb-12">
       {/* Hero Billboard */}
       <section className="relative min-h-[520px] sm:min-h-[600px] lg:min-h-[660px] flex items-end overflow-hidden bg-[#0B0B0F] text-white">
-        {showLiveHeroTrailer ? (
-          <iframe
-            title={`${heroMovie.title} muted trailer`}
-            src={`https://www.youtube.com/embed/${heroMovie.youtubeId}?autoplay=1&mute=${heroPreviewMuted ? 1 : 0}&controls=0&loop=1&playlist=${heroMovie.youtubeId}&rel=0`}
-            allow="autoplay; encrypted-media"
-            className="absolute inset-0 w-full h-full scale-110 pointer-events-none"
-          />
-        ) : (
-          <img
-            src={heroMovie.backdropUrl}
-            alt={heroMovie.title}
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover"
-          />
-        )}
+        <img
+          src={heroMovie.backdropUrl}
+          alt={heroMovie.title}
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover"
+        />
 
         {/* Measured Scrims for >= 4.5:1 Contrast */}
         <div className="absolute inset-0 bg-gradient-to-t from-[var(--af-bg)] via-black/45 to-black/30" />
@@ -93,7 +144,10 @@ export const HomePage: React.FC<{ onWatchTogether: (movie: MovieItem) => void }>
         <div className="relative z-10 max-w-[1440px] w-full mx-auto px-4 sm:px-8 lg:px-12 pb-12 sm:pb-16 pt-24 flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div className="max-w-2xl space-y-4">
             <p className="text-xs sm:text-sm font-medium text-[#F59E0B]">
-              Featured Premiere · {heroMovie.year} · {heroMovie.runtimeMinutes}m · ★ {heroMovie.rating.toFixed(1)}
+              {heroMovie.isLiveChannel ? 'LIVE 24/7 .M3U8 CHANNEL' : 'FREE FULL MOVIE'} ·{' '}
+              {heroMovie.releaseDate || heroMovie.year} ·{' '}
+              {heroMovie.isLiveChannel ? '24/7 Stream' : `${heroMovie.runtimeMinutes}m`} · ★{' '}
+              {heroMovie.rating.toFixed(1)}
             </p>
             <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-balance">
               {heroMovie.title}
@@ -109,7 +163,7 @@ export const HomePage: React.FC<{ onWatchTogether: (movie: MovieItem) => void }>
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#E50914] hover:bg-[#c80812] text-white text-sm font-semibold transition-colors"
               >
                 <Play className="w-4 h-4 fill-current" />
-                {t.playNow}
+                {heroMovie.isLiveChannel ? 'Watch Live .m3u8' : 'Watch Full Movie'}
               </button>
               <button
                 type="button"
@@ -129,35 +183,14 @@ export const HomePage: React.FC<{ onWatchTogether: (movie: MovieItem) => void }>
               </button>
             </div>
           </div>
-
-          {/* Trailer Backdrop Toggle */}
-          <div className="flex items-center gap-2 self-start md:self-end">
-            <button
-              type="button"
-              onClick={() => setShowLiveHeroTrailer((v) => !v)}
-              className="px-3.5 py-2 rounded-lg bg-black/60 hover:bg-black/80 border border-white/20 text-xs font-medium whitespace-nowrap transition-colors"
-            >
-              {showLiveHeroTrailer ? 'Show Key Art' : 'Preview Trailer'}
-            </button>
-            {showLiveHeroTrailer && (
-              <button
-                type="button"
-                onClick={() => setHeroPreviewMuted((m) => !m)}
-                aria-label={heroPreviewMuted ? 'Unmute hero trailer' : 'Mute hero trailer'}
-                className="min-w-[40px] min-h-[40px] rounded-lg bg-black/60 hover:bg-black/80 border border-white/20 flex items-center justify-center transition-colors"
-              >
-                {heroPreviewMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-              </button>
-            )}
-          </div>
         </div>
       </section>
 
       {/* Catalog Carousels */}
       {isLoading ? (
         <div className="space-y-6 mt-4">
-          <SkeletonRow title="Loading Trending" />
-          <SkeletonRow title="Loading Viva Films" />
+          <SkeletonRow title="Loading Full Movies & Live Channels" />
+          <SkeletonRow title="Loading Pinoy Cinema" />
         </div>
       ) : (
         <div className="max-w-[1440px] mx-auto space-y-6 mt-2">
@@ -171,19 +204,59 @@ export const HomePage: React.FC<{ onWatchTogether: (movie: MovieItem) => void }>
             />
           )}
 
-          <MovieRow
-            title={t.trendingNow}
-            subtitle="Most watched titles in shared theaters this week"
-            movies={trending}
-            onWatchTogether={onWatchTogether}
-          />
+          {vivaFilms.length > 0 && (
+            <MovieRow
+              title="Viva Films & Tagalog Full Movies (Official Free)"
+              subtitle="Full-length Tagalog cinema from Viva Films, Star Cinema, Regal, GMA & TBA Studios"
+              movies={vivaFilms}
+              onWatchTogether={onWatchTogether}
+            />
+          )}
 
-          <MovieRow
-            title={t.vivaFilmsRow}
-            subtitle="Official channel embeds curated from Viva Films"
-            movies={vivaFilms}
-            onWatchTogether={onWatchTogether}
-          />
+          {liveHlsChannels.length > 0 && (
+            <MovieRow
+              title="Live 24/7 Movie & Anime Channels (.m3u8)"
+              subtitle="Free legal FAST TV & broadcast streams in adaptive HLS"
+              movies={liveHlsChannels}
+              onWatchTogether={onWatchTogether}
+            />
+          )}
+
+          {trendingFullMovies.length > 0 && (
+            <MovieRow
+              title="Trending Full Movies (Free & Legal)"
+              subtitle="Complete feature films — zero trailers, stream full from start to finish"
+              movies={trendingFullMovies}
+              onWatchTogether={onWatchTogether}
+            />
+          )}
+
+          {horrorThrillerMovies.length > 0 && (
+            <MovieRow
+              title="Horror & Thriller Full Movies"
+              subtitle="Complete full-length classics, Pinoy horror & cult chillers"
+              movies={horrorThrillerMovies}
+              onWatchTogether={onWatchTogether}
+            />
+          )}
+
+          {actionSciFiMovies.length > 0 && (
+            <MovieRow
+              title="Action, Martial Arts & Sci-Fi Full Movies"
+              subtitle="Full-length FPJ action, kung fu, Hollywood & sci-fi features"
+              movies={actionSciFiMovies}
+              onWatchTogether={onWatchTogether}
+            />
+          )}
+
+          {comedyRomanceAnimation.length > 0 && (
+            <MovieRow
+              title="Comedy, Romance & Animation Full Movies"
+              subtitle="Complete full features ready for solo or Watch Together"
+              movies={comedyRomanceAnimation}
+              onWatchTogether={onWatchTogether}
+            />
+          )}
 
           {myListMovies.length > 0 && (
             <MovieRow
@@ -194,23 +267,13 @@ export const HomePage: React.FC<{ onWatchTogether: (movie: MovieItem) => void }>
             />
           )}
 
-          <MovieRow
-            title={t.topRated}
-            movies={topRated}
-            onWatchTogether={onWatchTogether}
-          />
-
-          <MovieRow
-            title={t.becauseYouWatched}
-            movies={sciFiMovies}
-            onWatchTogether={onWatchTogether}
-          />
-
-          <MovieRow
-            title="Awarded Drama & Romance"
-            movies={dramaMovies}
-            onWatchTogether={onWatchTogether}
-          />
+          {topRatedFull.length > 0 && (
+            <MovieRow
+              title="Top Rated Full Cinema"
+              movies={topRatedFull}
+              onWatchTogether={onWatchTogether}
+            />
+          )}
         </div>
       )}
     </main>

@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { CATALOG_MOVIES } from '../data/catalog';
 import { useAppStore } from '../store/useAppStore';
@@ -9,8 +10,19 @@ export const MyListPage: React.FC<{ onWatchTogether: (movie: MovieItem) => void 
   onWatchTogether,
 }) => {
   const { myListIds, continueWatching } = useAppStore();
-  const savedMovies = CATALOG_MOVIES.filter((m) => myListIds.includes(m.id));
-  const continueMovies = CATALOG_MOVIES.filter((m) =>
+  const { data } = useQuery({
+    queryKey: ['discover-catalog'],
+    queryFn: async () => {
+      const res = await fetch('/api/tmdb/discover');
+      if (!res.ok) return { movies: CATALOG_MOVIES };
+      return (await res.json()) as { movies: MovieItem[] };
+    },
+    staleTime: 60_000,
+  });
+
+  const catalog = useMemo(() => data?.movies ?? CATALOG_MOVIES, [data?.movies]);
+  const savedMovies = catalog.filter((m) => myListIds.includes(m.id));
+  const continueMovies = catalog.filter((m) =>
     continueWatching.some((p) => p.movieId === m.id),
   );
 

@@ -295,14 +295,17 @@ export const CinemaScene: React.FC<CinemaSceneProps> = ({
   const [tabHidden, setTabHidden] = useState(false);
   const [contextLost, setContextLost] = useState(false);
 
+  const onFallbackRef = useRef(onFallbackTo2D);
+  onFallbackRef.current = onFallbackTo2D;
+
   // Probe WebGL2 & software renderer once on mount
   useEffect(() => {
     const caps = detectWebGLCapabilities();
     setCapabilities(caps.isSoftwareGl, caps.webgl2Supported);
     if (!caps.webgl2Supported) {
-      onFallbackTo2D();
+      onFallbackRef.current();
     }
-  }, [setCapabilities, onFallbackTo2D]);
+  }, [setCapabilities]);
 
   useEffect(() => {
     const onVis = () => setTabHidden(document.hidden);

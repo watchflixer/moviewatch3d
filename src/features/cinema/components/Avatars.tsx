@@ -1,6 +1,6 @@
 import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Html } from '@react-three/drei';
+import { CinemaHtml } from './CinemaHtml';
 import * as THREE from 'three';
 import { AvatarKey, FloatingReaction, SeatOccupant, SeatPosition3D } from '../../../types/allflix';
 import { CinemaCameraMode } from '../store/useCinemaStore';
@@ -81,7 +81,7 @@ const SeatedAvatar: React.FC<{
       </mesh>
 
       {/* Floating Name Tag */}
-      <Html
+      <CinemaHtml
         position={[0, 1.15, 0]}
         center
         distanceFactor={12}
@@ -100,7 +100,7 @@ const SeatedAvatar: React.FC<{
           {occupant.username}
           {occupant.isSpeaking ? ' · Speaking' : occupant.isMuted ? ' (Muted)' : ''}
         </div>
-      </Html>
+      </CinemaHtml>
     </group>
   );
 };
@@ -112,7 +112,7 @@ const SeatReactionSprite: React.FC<{ seat: SeatPosition3D; reaction: FloatingRea
   const ageSec = (Date.now() - reaction.createdAt) / 1000;
   const yOffset = Math.min(2.8, Math.max(0, ageSec) * 1.1);
   return (
-    <Html
+    <CinemaHtml
       position={[seat.x, seat.y + 1.45 + yOffset, seat.z]}
       center
       distanceFactor={10}
@@ -122,7 +122,7 @@ const SeatReactionSprite: React.FC<{ seat: SeatPosition3D; reaction: FloatingRea
       <div className="flex flex-col items-center animate-bounce">
         <span className="text-2xl drop-shadow">{reaction.emoji}</span>
       </div>
-    </Html>
+    </CinemaHtml>
   );
 };
 

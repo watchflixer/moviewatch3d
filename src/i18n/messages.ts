@@ -39,7 +39,7 @@ export interface Dictionary {
 
 export const MESSAGES: Record<LanguageCode, Dictionary> = {
   en: {
-    brandName: 'AllFlix',
+    brandName: 'WatchFlixer',
     navHome: 'Home',
     navBrowse: 'Browse',
     navViva: 'Viva Films',
@@ -62,7 +62,8 @@ export const MESSAGES: Record<LanguageCode, Dictionary> = {
     signInGoogle: 'Sign in with Google',
     signOut: 'Sign Out',
     tmdbDisclaimer: 'This product uses the TMDB API but is not endorsed or certified by TMDB.',
-    hostingDisclaimer: 'AllFlix does not host any video files. All streams play via official legal YouTube embeds.',
+    hostingDisclaimer:
+      'WatchFlixer does not host any video files. All streams play via legal .m3u8 FAST channels, Public Domain archives, and official YouTube embeds.',
     roomLobbyTitle: 'Watch Together Cinema Lobby',
     createRoom: 'Create Room',
     joinByCode: 'Join with Code',
@@ -75,7 +76,7 @@ export const MESSAGES: Record<LanguageCode, Dictionary> = {
     thanksForWatching: 'Thanks for watching together',
   },
   fil: {
-    brandName: 'AllFlix',
+    brandName: 'WatchFlixer',
     navHome: 'Tahanan',
     navBrowse: 'Tuklasin',
     navViva: 'Viva Films',
@@ -98,7 +99,8 @@ export const MESSAGES: Record<LanguageCode, Dictionary> = {
     signInGoogle: 'Mag-sign in gamit ang Google',
     signOut: 'Mag-sign Out',
     tmdbDisclaimer: 'Gumagamit ang produktong ito ng TMDB API ngunit hindi sertipikado ng TMDB.',
-    hostingDisclaimer: 'Hindi nagho-host ang AllFlix ng anumang video files. Lahat ay mula sa opisyal na YouTube embed.',
+    hostingDisclaimer:
+      'Hindi nagho-host ang WatchFlixer ng anumang video files. Lahat ay mula sa legal na .m3u8 FAST channels, Public Domain archives, at opisyal na YouTube embed.',
     roomLobbyTitle: 'Sinehan para sa Sabayang Panonood',
     createRoom: 'Gumawa ng Kwarto',
     joinByCode: 'Sumali gamit ang Code',

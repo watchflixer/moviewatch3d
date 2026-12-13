@@ -15,27 +15,61 @@ export interface ViewerProfile {
 export interface CastMember {
   name: string;
   role: string;
+  profileUrl?: string;
+}
+
+export type StreamSourceType = 'hls' | 'mp4' | 'embed' | 'youtube';
+
+export interface StreamSourceOption {
+  label: string;
+  type: StreamSourceType;
+  url: string;
+  quality?: string;
+  isLive?: boolean;
 }
 
 export interface MovieItem {
   id: string;
   tmdbId?: number;
+  mediaType?: 'movie' | 'tv';
   title: string;
+  originalTitle?: string;
   tagline: string;
   overview: string;
   year: number;
+  releaseDate?: string;
   runtimeMinutes: number;
   rating: number;
+  voteCount?: number;
   maturityRating: string;
+  status?: string;
+  originalLanguage?: string;
+  spokenLanguages?: string[];
+  productionCompanies?: string[];
+  countries?: string[];
+  budget?: number;
+  revenue?: number;
+  directorOrCreator?: string;
+  numberOfSeasons?: number;
+  numberOfEpisodes?: number;
   genres: string[];
   posterUrl: string;
   backdropUrl: string;
+  backdropGallery?: string[];
   youtubeId: string;
+  streamType?: StreamSourceType;
+  hlsUrl?: string;
+  mp4Url?: string;
+  embedUrl?: string;
+  isLiveChannel?: boolean;
+  licenseBadge?: string;
+  streamSources?: StreamSourceOption[];
   isVivaFilm?: boolean;
   isTrending?: boolean;
   isTopRated?: boolean;
   cast: CastMember[];
   similarIds: string[];
+  similarMovies?: MovieItem[];
   accentHue: string;
 }
 
@@ -122,6 +156,11 @@ export interface RoomSummary {
   movieTitle: string;
   moviePosterUrl: string;
   youtubeId: string;
+  streamType?: StreamSourceType;
+  hlsUrl?: string;
+  mp4Url?: string;
+  embedUrl?: string;
+  isLiveChannel?: boolean;
   hostUserId: string;
   hostName: string;
   isPrivate: boolean;

@@ -5,10 +5,13 @@ import { MovieItem } from '../types/allflix';
 import { MovieCard } from '../components/catalog/MovieCard';
 import { SkeletonRow } from '../components/ui/SkeletonRow';
 
+type StreamFilter = 'all' | 'free-all' | 'live-m3u8' | 'full-movies';
+
 export const BrowsePage: React.FC<{ onWatchTogether: (movie: MovieItem) => void }> = ({
   onWatchTogether,
 }) => {
   const [selectedGenre, setSelectedGenre] = useState('All');
+  const [streamFilter, setStreamFilter] = useState<StreamFilter>('all');
 
   const { data, isLoading } = useQuery({
     queryKey: ['discover-catalog'],
@@ -21,21 +24,58 @@ export const BrowsePage: React.FC<{ onWatchTogether: (movie: MovieItem) => void 
   });
 
   const movies = useMemo(() => {
-    const list = data?.movies ?? CATALOG_MOVIES;
-    if (selectedGenre === 'All') return list;
-    return list.filter((m) => m.genres.includes(selectedGenre));
-  }, [data, selectedGenre]);
+    let list = data?.movies ?? CATALOG_MOVIES;
+    if (streamFilter === 'free-all') {
+      list = list.filter((m) => Boolean(m.hlsUrl || m.mp4Url || m.embedUrl || m.licenseBadge));
+    } else if (streamFilter === 'live-m3u8') {
+      list = list.filter((m) => Boolean(m.isLiveChannel && m.hlsUrl));
+    } else if (streamFilter === 'full-movies') {
+      list = list.filter((m) => !m.isLiveChannel && Boolean(m.hlsUrl || m.mp4Url || m.embedUrl || m.licenseBadge));
+    }
+    if (selectedGenre !== 'All') {
+      list = list.filter((m) => m.genres.includes(selectedGenre));
+    }
+    return list;
+  }, [data, selectedGenre, streamFilter]);
+
+  const streamTabs: Array<{ id: StreamFilter; label: string }> = [
+    { id: 'all', label: 'All Full Titles' },
+    { id: 'free-all', label: 'Free .m3u8 & Full Movies' },
+    { id: 'live-m3u8', label: 'Live TV (.m3u8)' },
+    { id: 'full-movies', label: 'Public Domain & Open Cinema' },
+  ];
 
   return (
-    <main className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-8 sm:py-10 space-y-8">
+    <main className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-8 sm:py-10 space-y-6">
       <div className="space-y-2">
-        <h1 className="font-display text-3xl sm:text-4xl font-bold">Browse by Genre</h1>
+        <h1 className="font-display text-3xl sm:text-4xl font-bold">Browse Full Movies &amp; Live .M3U8 Channels</h1>
         <p className="text-sm text-[var(--af-text-muted)]">
-          Explore curated legal streams, open cinema archives, and theatrical trailers.
+          Filter 24/7 FAST .m3u8 channels, full-length public domain movies, and open cinema streams — zero trailers.
         </p>
       </div>
 
-      {/* Interactive Filter Tabs */}
+      {/* Stream Type Quick Filter */}
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Stream source filter">
+        {streamTabs.map((tab) => {
+          const active = tab.id === streamFilter;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setStreamFilter(tab.id)}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                active
+                  ? 'bg-[#F59E0B] text-black'
+                  : 'bg-[var(--af-surface)] border border-[var(--af-border)] text-[var(--af-text-muted)] hover:text-[var(--af-text)]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Interactive Genre Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1" role="tablist" aria-label="Genre filter">
         {ALL_GENRES.map((genre) => {
           const active = genre === selectedGenre;
@@ -62,8 +102,8 @@ export const BrowsePage: React.FC<{ onWatchTogether: (movie: MovieItem) => void 
         <SkeletonRow title="Loading genre catalog" />
       ) : movies.length === 0 ? (
         <div className="rounded-2xl border border-[var(--af-border)] bg-[var(--af-surface)] p-12 text-center space-y-2">
-          <p className="font-display text-lg font-semibold">No titles found in {selectedGenre}</p>
-          <p className="text-sm text-[var(--af-text-muted)]">Try selecting another genre above.</p>
+          <p className="font-display text-lg font-semibold">No titles found for those filters</p>
+          <p className="text-sm text-[var(--af-text-muted)]">Try resetting the stream or genre filter above.</p>
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5">

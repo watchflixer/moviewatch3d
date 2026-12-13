@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Check, Info, Play, Plus, Users } from 'lucide-react';
+import { Check, Info, Play, Plus, Star, Users } from 'lucide-react';
 import { MovieItem } from '../../types/allflix';
 import { useAppStore } from '../../store/useAppStore';
 
@@ -40,8 +40,9 @@ export const MovieCard: React.FC<{
         aria-label={`Open details for ${movie.title}`}
         className="block w-full aspect-[3/4] relative overflow-hidden text-left bg-[#14151C]"
       >
-        {!imgError ? (
+        {movie.posterUrl && !imgError ? (
           <img
+            key={movie.posterUrl}
             src={movie.posterUrl}
             alt={`${movie.title} poster`}
             referrerPolicy="no-referrer"
@@ -57,6 +58,29 @@ export const MovieCard: React.FC<{
         )}
 
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent opacity-80 group-hover:opacity-95 transition-opacity" />
+
+        {/* Legal Free Stream Badge */}
+        {(movie.isLiveChannel || movie.hlsUrl || movie.mp4Url || movie.embedUrl || movie.licenseBadge) && (
+          <div className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#11151C]/90 border border-white/15 backdrop-blur-sm shadow-md">
+            {movie.isLiveChannel && (
+              <span className="w-1.5 h-1.5 rounded-full bg-[#E50914] animate-pulse" aria-hidden="true" />
+            )}
+            <span className="text-[10px] font-bold tracking-wide text-white leading-none">
+              {movie.isLiveChannel ? 'LIVE .M3U8' : movie.hlsUrl ? 'HLS .M3U8' : 'FULL MOVIE'}
+            </span>
+          </div>
+        )}
+
+        {/* Gold Star Rating Badge */}
+        <div
+          aria-label={`Rated ${movie.rating.toFixed(1)}`}
+          className="absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#11151C]/90 border border-[#FACC15]/45 backdrop-blur-sm shadow-md"
+        >
+          <Star className="w-3.5 h-3.5 fill-[#FACC15] text-[#FACC15]" />
+          <span className="text-xs font-bold font-mono-tabular text-[#FACC15] leading-none">
+            {movie.rating.toFixed(1)}
+          </span>
+        </div>
 
         {/* Continue watching progress bar */}
         {typeof progressPercent === 'number' && progressPercent > 0 && (
@@ -74,7 +98,8 @@ export const MovieCard: React.FC<{
             {movie.title}
           </h3>
           <p className="text-[11px] text-white/75 font-mono-tabular truncate">
-            {movie.year} · ★ {movie.rating.toFixed(1)} · {movie.genres[0]}
+            {movie.mediaType === 'tv' ? 'TV · ' : ''}
+            {movie.year} · {movie.genres[0] || 'Drama'}
           </p>
         </div>
       </button>
