@@ -1,0 +1,6 @@
+{
+  "name": "AllFlix",
+  "description": "Legal cinema streaming and real-time 3D Watch Together theater experience.",
+  "requestFramePermissions": ["microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

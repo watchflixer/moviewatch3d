@@ -1,0 +1,111 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --af-bg: #f6f6f8;
+    --af-surface: #ffffff;
+    --af-surface-elevated: #eceef2;
+    --af-text: #111318;
+    --af-text-muted: #555b68;
+    --af-border: rgba(17, 19, 24, 0.1);
+    --af-accent: #e50914;
+    --af-accent-warm: #f59e0b;
+    --font-display: "Outfit", system-ui, sans-serif;
+    --font-body: "Plus Jakarta Sans", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", monospace;
+  }
+
+  .dark {
+    --af-bg: #0b0b0f;
+    --af-surface: #14151c;
+    --af-surface-elevated: #1c1e28;
+    --af-text: #f5f5f7;
+    --af-text-muted: #9aa1b2;
+    --af-border: rgba(255, 255, 255, 0.08);
+    --af-accent: #e50914;
+    --af-accent-warm: #f59e0b;
+  }
+
+  html,
+  body {
+    background-color: var(--af-bg);
+    color: var(--af-text);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Custom utility classes for clean editorial scrollbars & shimmer */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes af-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.af-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--af-surface) 25%,
+    var(--af-surface-elevated) 50%,
+    var(--af-surface) 75%
+  );
+  background-size: 200% 100%;
+  animation: af-shimmer 1.6s infinite linear;
+}
+
+@keyframes af-float-up {
+  0% {
+    opacity: 0;
+    transform: translateY(20px) scale(0.85);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(-12px) scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-190px) scale(0.95);
+  }
+}
+
+.af-reaction-float {
+  animation: af-float-up 2.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .af-skeleton,
+  .af-reaction-float,
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

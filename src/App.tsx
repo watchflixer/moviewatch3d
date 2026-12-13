@@ -1,0 +1,175 @@
+import React, { Suspense, lazy, useEffect, useState } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from './lib/firebase';
+import { useAppStore } from './store/useAppStore';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
+import { SplashIntro } from './components/auth/SplashIntro';
+import { AuthProfileGate } from './components/auth/AuthProfileGate';
+import { Navbar } from './components/layout/Navbar';
+import { Footer } from './components/layout/Footer';
+import { MovieDetailsModal } from './components/catalog/MovieDetailsModal';
+import { CustomYouTubePlayer } from './components/player/CustomYouTubePlayer';
+import { SkeletonRow } from './components/ui/SkeletonRow';
+import { MovieItem } from './types/allflix';
+
+const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
+const BrowsePage = lazy(() => import('./pages/BrowsePage').then((m) => ({ default: m.BrowsePage })));
+const VivaFilmsPage = lazy(() => import('./pages/VivaFilmsPage').then((m) => ({ default: m.VivaFilmsPage })));
+const SearchPage = lazy(() => import('./pages/SearchPage').then((m) => ({ default: m.SearchPage })));
+const MyListPage = lazy(() => import('./pages/MyListPage').then((m) => ({ default: m.MyListPage })));
+const LegalPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.LegalPage })));
+const WatchTogetherLobbyPage = lazy(() =>
+  import('./pages/WatchTogetherLobbyPage').then((m) => ({ default: m.WatchTogetherLobbyPage })),
+);
+const WatchTogetherRoomPage = lazy(() =>
+  import('./pages/WatchTogetherRoomPage').then((m) => ({ default: m.WatchTogetherRoomPage })),
+);
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
+
+const AppShell: React.FC = () => {
+  const navigate = useNavigate();
+  const {
+    splashDone,
+    firebaseUser,
+    isGuest,
+    activeProfile,
+    selectedMovie,
+    playingMovie,
+    continueWatching,
+    toast,
+    setAuthState,
+    setSelectedMovie,
+    setPlayingMovie,
+  } = useAppStore();
+
+  const [watchTogetherMovie, setWatchTogetherMovie] = useState<MovieItem | null>(null);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      void setAuthState(
+        user
+          ? {
+              uid: user.uid,
+              email: user.email,
+              displayName: user.displayName,
+              emailVerified: user.emailVerified,
+            }
+          : null,
+      );
+    });
+    return unsub;
+  }, [setAuthState]);
+
+  const handleWatchTogether = (movie: MovieItem) => {
+    setWatchTogetherMovie(movie);
+    setSelectedMovie(null);
+    setPlayingMovie(null);
+    navigate('/watch-together');
+  };
+
+  if (!splashDone) {
+    return <SplashIntro />;
+  }
+
+  const readyToBrowse = (Boolean(firebaseUser) || isGuest) && Boolean(activeProfile);
+  if (!readyToBrowse) {
+    return <AuthProfileGate />;
+  }
+
+  const initialProgress = playingMovie
+    ? continueWatching.find((p) => p.movieId === playingMovie.id)?.currentTime ?? 0
+    : 0;
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[var(--af-bg)] text-[var(--af-text)]">
+      <Navbar />
+
+      <div className="flex-1">
+        <Suspense
+          fallback={
+            <div className="py-10">
+              <SkeletonRow title="Loading screen" />
+            </div>
+          }
+        >
+          <Routes>
+            <Route path="/" element={<HomePage onWatchTogether={handleWatchTogether} />} />
+            <Route path="/browse" element={<BrowsePage onWatchTogether={handleWatchTogether} />} />
+            <Route path="/viva-films" element={<VivaFilmsPage onWatchTogether={handleWatchTogether} />} />
+            <Route path="/search" element={<SearchPage onWatchTogether={handleWatchTogether} />} />
+            <Route path="/my-list" element={<MyListPage onWatchTogether={handleWatchTogether} />} />
+            <Route
+              path="/watch-together"
+              element={
+                <WatchTogetherLobbyPage
+                  preselectedMovie={watchTogetherMovie}
+                  onClearPreselected={() => setWatchTogetherMovie(null)}
+                />
+              }
+            />
+            <Route path="/room/:roomId" element={<WatchTogetherRoomPage />} />
+            <Route path="/legal" element={<LegalPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </div>
+
+      <Footer />
+
+      {selectedMovie && (
+        <MovieDetailsModal
+          movie={selectedMovie}
+          onClose={() => setSelectedMovie(null)}
+          onWatchTogether={handleWatchTogether}
+        />
+      )}
+
+      {playingMovie && (
+        <CustomYouTubePlayer
+          movie={playingMovie}
+          initialTime={initialProgress}
+          onClose={() => setPlayingMovie(null)}
+          onWatchTogether={handleWatchTogether}
+        />
+      )}
+
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-50 px-4 py-3 rounded-xl text-xs sm:text-sm font-semibold shadow-xl border ${
+            toast.tone === 'error'
+              ? 'bg-[#E50914] text-white border-[#E50914]'
+              : toast.tone === 'success'
+                ? 'bg-[#10B981] text-black border-[#10B981]'
+                : 'bg-[var(--af-surface)] text-[var(--af-text)] border-[var(--af-border)]'
+          }`}
+        >
+          {toast.message}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <AppShell />
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ErrorBoundary>
+  );
+}
