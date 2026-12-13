@@ -33,7 +33,7 @@ export const AuthProfileGate: React.FC = () => {
       <div className="min-h-screen bg-[#0B0B0F] text-white flex flex-col justify-between p-6 sm:p-10 relative overflow-hidden">
         <div
           className="absolute inset-0 opacity-30 bg-cover bg-center pointer-events-none"
-          style={{ backgroundImage: 'url(/src/assets/images/hero_eclipse_horizon_1797190108561.jpg)' }}
+          style={{ backgroundImage: `url(${import.meta.env.BASE_URL}src/assets/images/hero_eclipse_horizon_1797190108561.jpg)` }}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#0B0B0F] via-[#0B0B0F]/85 to-[#0B0B0F]/60 pointer-events-none" />
 
