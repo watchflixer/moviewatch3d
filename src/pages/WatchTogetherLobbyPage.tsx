@@ -217,10 +217,12 @@ export const WatchTogetherLobbyPage: React.FC<{
             setShowCreate(false);
             onClearPreselected?.();
           }}
-          onCreated={(room) => {
+          onCreated={(room, usedLocalBackend) => {
             setShowCreate(false);
             onClearPreselected?.();
-            navigate(`/room/${room.id}`);
+            navigate(`/room/${room.id}`, {
+              state: { roomBackend: usedLocalBackend ? 'local' : 'firebase' },
+            });
           }}
         />
       )}
