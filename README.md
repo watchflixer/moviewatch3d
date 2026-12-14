@@ -80,6 +80,20 @@ Watch Together runs directly on Firebase and does not require a separate Render/
    npx firebase-tools login
    npx firebase-tools deploy --only functions,database
    ```
+
+### Watch Together on static hosting
+
+Rooms are backed by Supabase so the feature works on GitHub Pages, where there is
+no Express server and no Cloud Functions. See [`supabase/README.md`](supabase/README.md)
+for the schema, RPC surface and security model.
+
+Optional overrides (defaults are already baked in for this project):
+
+```
+VITE_SUPABASE_URL=https://doyqzmtubelwzzichvnj.supabase.co
+VITE_SUPABASE_ANON_KEY=<publishable key>
+```
+
 4. The GitHub Pages Actions workflow will build and publish the frontend. Room state, presence, and WebRTC signaling are stored in Realtime Database; private-room password hashes stay server-side in Cloud Functions.
 
 Cloud Functions deployment and Realtime Database creation must be enabled in the Firebase project; repository changes alone cannot activate Firebase services or change its billing plan. The optional Express server remains available for TMDB/catalog proxy features.

@@ -39,7 +39,7 @@
         },
         "reactions": {
           "$reactionId": {
-            ".write": "auth != null && (!root.child('rooms').child($roomId).child('summary/isPrivate').val() || root.child('roomGrants').child($roomId).child(auth.uid).val() == true) && ((data.child('userId').val() == auth.uid && !newData.exists()) || (root.child('rooms').child($roomId).child('participants').hasChild(auth.uid) && newData.child('userId').val() == auth.uid && newData.child('emoji').val().matches(/^(👏|😂|😱|❤️|🍿|🔥)$/)))",
+            ".write": "auth != null && (!root.child('rooms').child($roomId).child('summary/isPrivate').val() || root.child('roomGrants').child($roomId).child(auth.uid).val() == true) && ((data.child('userId').val() == auth.uid && !newData.exists()) || (root.child('rooms').child($roomId).child('participants').hasChild(auth.uid) && newData.child('userId').val() == auth.uid && newData.child('emoji').val().matches(/^(\ud83d\udc4f|\ud83d\ude02|\ud83d\ude31|\u2764\ufe0f|\ud83c\udf7f|\ud83d\udd25)$/)))",
             ".validate": "!newData.exists() || (newData.hasChildren(['id', 'emoji', 'userId', 'username', 'createdAt']) && newData.child('createdAt').isNumber())"
           }
         },
@@ -62,21 +62,38 @@
           },
           "hostName": {
             ".write": false
-          }
-        }
+          },
+          ".validate": "!newData.exists() || (newData.hasChildren(['id','name','code','movieId','movieTitle','moviePosterUrl','hostUserId','hostName','isPrivate','maxSeats','playbackControl','createdAt']) && newData.child('id').isString() && newData.child('name').isString() && newData.child('name').val().length <= 64 && newData.child('code').isString() && newData.child('code').val().matches(/^[A-Z0-9]{4,8}$/) && newData.child('movieId').isString() && newData.child('movieTitle').isString() && newData.child('hostUserId').val() == auth.uid && newData.child('isPrivate').isBoolean() && newData.child('maxSeats').isNumber() && newData.child('maxSeats').val() >= 8 && newData.child('maxSeats').val() <= 80 && newData.child('playbackControl').val().matches(/^(host|everyone)$/) && newData.child('createdAt').isNumber())"
+        },
+        ".write": "auth != null && !data.exists() && newData.child('summary/hostUserId').val() == auth.uid && newData.child('summary/isPrivate').val() == false && newData.child('ended').val() == false"
       }
     },
     "roomGrants": {
-      ".read": false,
-      ".write": false
+      ".read": "auth != null",
+      "$roomId": {
+        "$uid": {
+          ".write": "auth != null && auth.uid == $uid && root.child('rooms').child($roomId).child('summary/hostUserId').val() == auth.uid",
+          ".validate": "newData.isBoolean()"
+        }
+      }
     },
     "roomSecrets": {
       ".read": false,
       ".write": false
     },
     "roomCodes": {
-      ".read": false,
-      ".write": false
+      ".read": "auth != null",
+      "$code": {
+        ".write": "auth != null && ((!data.exists() && root.child('rooms').child(newData.val()).child('summary/hostUserId').val() == auth.uid) || data.val() == newData.val())",
+        ".validate": "newData.isString()"
+      }
+    },
+    "roomIndex": {
+      ".read": "auth != null",
+      "$roomId": {
+        ".write": "auth != null && ((!data.exists() && newData.child('id').val() == $roomId) || data.child('id').val() == $roomId && root.child('rooms').child($roomId).child('summary/hostUserId').val() == auth.uid)",
+        ".validate": "!newData.exists() || (newData.hasChildren(['id','name','movieTitle','hostName','isPrivate','maxSeats','createdAt','code']) && newData.child('id').val() == $roomId && newData.child('isPrivate').isBoolean() && newData.child('createdAt').isNumber())"
+      }
     }
   }
 }
