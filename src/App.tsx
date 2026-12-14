@@ -13,6 +13,7 @@ import { MovieDetailsModal } from './components/catalog/MovieDetailsModal';
 import { CustomYouTubePlayer } from './components/player/CustomYouTubePlayer';
 import { SkeletonRow } from './components/ui/SkeletonRow';
 import { MovieItem } from './types/allflix';
+import { hasSignInRequest } from './utils/authEnvironment';
 
 const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
 const BrowsePage = lazy(() => import('./pages/BrowsePage').then((m) => ({ default: m.BrowsePage })));
@@ -49,6 +50,8 @@ const AppShell: React.FC = () => {
     toast,
     authReady,
     setAuthState,
+    checkRedirectSignInResult,
+    startGoogleRedirect,
     setSelectedMovie,
     setPlayingMovie,
   } = useAppStore();
@@ -56,6 +59,16 @@ const AppShell: React.FC = () => {
   const [watchTogetherMovie, setWatchTogetherMovie] = useState<MovieItem | null>(null);
 
   useEffect(() => {
+    // Completes a redirect-based Google sign-in after the browser returns here.
+    void checkRedirectSignInResult();
+
+    // A dedicated sign-in tab (?signin=1) starts the Google redirect itself.
+    // This tab is top-level, so no pop-up is involved and the flow always works.
+    if (hasSignInRequest(window.location.search)) {
+      window.history.replaceState({}, '', window.location.pathname);
+      void startGoogleRedirect();
+    }
+
     const unsub = onAuthStateChanged(
       auth,
       (user) => {
@@ -79,7 +92,7 @@ const AppShell: React.FC = () => {
       },
     );
     return unsub;
-  }, [setAuthState]);
+  }, [setAuthState, checkRedirectSignInResult, startGoogleRedirect]);
 
   const handleWatchTogether = (movie: MovieItem) => {
     setWatchTogetherMovie(movie);
