@@ -126,10 +126,23 @@ export const WatchTogetherLobbyPage: React.FC<{
       {/* Public Rooms List */}
       <section className="space-y-5">
         {isError && (
-          <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-[var(--af-text-muted)]">
-            Could not load Firebase rooms. Confirm Realtime Database and the room Cloud Functions are deployed.
-            {error instanceof Error ? ` ${error.message}` : ''}
-          </p>
+          <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 space-y-2 text-sm text-[var(--af-text-muted)]">
+            <p className="font-semibold text-[var(--af-text)]">Watch Together could not reach the room service.</p>
+            <p className="text-xs">
+              Rooms are read from Firebase Realtime Database. Check that the database exists for this project and that
+              the security rules from <code className="font-mono">database.rules.json</code> are published.
+            </p>
+            {error instanceof Error && (
+              <p className="text-xs font-mono break-all opacity-80">{error.message}</p>
+            )}
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              className="mt-1 px-3 py-1.5 rounded-lg bg-[#E50914] text-white text-xs font-semibold hover:bg-[#c80812]"
+            >
+              Try again
+            </button>
+          </div>
         )}
         <div className="flex items-center justify-between">
           <h2 className="font-display text-2xl font-bold">{t.publicRooms}</h2>
@@ -221,7 +234,7 @@ export const WatchTogetherLobbyPage: React.FC<{
             setShowCreate(false);
             onClearPreselected?.();
             navigate(`/room/${room.id}`, {
-              state: { roomBackend: usedLocalBackend ? 'local' : 'firebase' },
+              state: { roomBackend: usedLocalBackend ? 'local' : 'supabase' },
             });
           }}
         />

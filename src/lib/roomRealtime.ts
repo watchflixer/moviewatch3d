@@ -37,8 +37,22 @@ import {
   canUseLocalRoomBackend,
   functionsUnavailableError,
   isFunctionsUnavailable,
-  isRoomServiceUnavailable,
 } from './api';
+import {
+  createRoomDirect,
+  joinRoomByCodeDirect,
+  listRoomsDirect,
+  readRoomDirect,
+} from './roomDirect';
+import {
+  createRoomInSupabase,
+  findRoomByCode,
+  joinRoomInSupabase,
+  fetchRoomState,
+  listRoomsFromSupabase,
+  SupabaseRoomSocket,
+} from './supabaseRooms';
+import { supabaseConfigured } from './supabase';
 import { auth, functions, realtimeDb, signInAnonymously } from './firebase';
 
 interface RoomIdentity {
@@ -225,6 +239,36 @@ class LocalRoomSocket implements RoomSocket {
   }
 }
 
+/* -------------------------------------------------------------------------- */
+/* Supabase guest identity                                                    */
+/* -------------------------------------------------------------------------- */
+
+const SUPABASE_GUEST_KEY = 'allflix_supabase_guest_id';
+
+/**
+ * Supabase room writes are authorised by a per-browser guest id. It is a plain
+ * uuid kept in localStorage, not an auth credential: the database functions
+ * only use it to attribute rows to one viewer.
+ */
+export function getSupabaseGuestId(): string {
+  try {
+    const existing = window.localStorage.getItem(SUPABASE_GUEST_KEY);
+    if (existing && /^[0-9a-f-]{36}$/i.test(existing)) return existing;
+  } catch {
+    // storage unavailable: fall through to an in-memory id
+  }
+  const generated =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `00000000-0000-4000-8000-${Date.now().toString(16).padStart(12, '0').slice(-12)}`;
+  try {
+    window.localStorage.setItem(SUPABASE_GUEST_KEY, generated);
+  } catch {
+    // ignore quota errors
+  }
+  return generated;
+}
+
 async function ensureSignedIn(): Promise<string> {
   if (auth.currentUser) return auth.currentUser.uid;
   try {
@@ -258,12 +302,37 @@ export async function createWatchRoom(input: {
   maxSeats: number;
   playbackControl: PlaybackControlMode;
 }): Promise<RoomCreateResult> {
+  const guestId = getSupabaseGuestId();
+  if (supabaseConfigured) {
+    try {
+      const state = await createRoomInSupabase({
+        guestId,
+        name: input.name,
+        hostName: input.hostName,
+        maxSeats: input.maxSeats,
+        playbackControl: input.playbackControl,
+        movie: input.movie,
+      });
+      return { room: state, usedLocalBackend: false };
+    } catch (error) {
+      // A validation message from the database is a real answer, not a reason
+      // to silently retry somewhere else.
+      const message = error instanceof Error ? error.message : '';
+      if (/password|too many rooms|invalid|required/i.test(message)) throw error;
+    }
+  }
+
   await ensureSignedIn();
   try {
     const result = await callable<typeof input, { room: RoomSummary }>('createWatchRoom')(input);
     return { room: result.data.room, usedLocalBackend: false };
   } catch (error) {
-    if (!isFunctionsUnavailable(error) || !canUseLocalRoomBackend) throw error;
+    if (!isFunctionsUnavailable(error)) throw error;
+    if (!canUseLocalRoomBackend) {
+      // Static hosting (GitHub Pages): no server of any kind, so write the room
+      // straight into Realtime Database from the client.
+      return { room: await createRoomDirect(input), usedLocalBackend: false };
+    }
     const data = await callRoomService<Record<string, unknown>, { room: RoomSummary }>(
       'createWatchRoom',
       '/api/rooms',
@@ -284,12 +353,17 @@ export async function createWatchRoom(input: {
 }
 
 export async function listPublicWatchRooms(): Promise<RoomSummary[]> {
+  if (supabaseConfigured) {
+    const rooms = await listRoomsFromSupabase().catch(() => null);
+    if (rooms) return rooms;
+  }
   await ensureSignedIn();
   try {
     const result = await callable<Record<string, never>, { rooms: RoomSummary[] }>('listPublicWatchRooms')({});
     return result.data.rooms;
   } catch (error) {
-    if (!isFunctionsUnavailable(error) || !canUseLocalRoomBackend) throw error;
+    if (!isFunctionsUnavailable(error)) throw error;
+    if (!canUseLocalRoomBackend) return listRoomsDirect();
     const data = await callRoomService<Record<string, never>, { rooms: RoomSummary[] }>(
       'listPublicWatchRooms',
       '/api/rooms',
@@ -301,6 +375,12 @@ export async function listPublicWatchRooms(): Promise<RoomSummary[]> {
 }
 
 export async function joinWatchRoomByCode(code: string, password?: string): Promise<RoomSummary> {
+  if (supabaseConfigured) {
+    const room = await findRoomByCode(code);
+    if (!room) throw new Error('No active theater found for that code.');
+    const state = await joinRoomInSupabase(room.id, getSupabaseGuestId(), 'Guest', 'crimson');
+    return state;
+  }
   await ensureSignedIn();
   try {
     const result = await callable<{ code: string; password?: string }, { room: RoomSummary }>(
@@ -308,7 +388,8 @@ export async function joinWatchRoomByCode(code: string, password?: string): Prom
     )({ code, password });
     return result.data.room;
   } catch (error) {
-    if (!isFunctionsUnavailable(error) || !canUseLocalRoomBackend) throw error;
+    if (!isFunctionsUnavailable(error)) throw error;
+    if (!canUseLocalRoomBackend) return joinRoomByCodeDirect(code);
     const data = await callRoomService<{ code: string; password?: string }, { room: RoomSummary }>(
       'joinWatchRoomByCode',
       '/api/rooms/join-by-code',
@@ -320,13 +401,24 @@ export async function joinWatchRoomByCode(code: string, password?: string): Prom
 }
 
 export async function verifyWatchRoomAccess(roomId: string, password?: string): Promise<void> {
+  if (supabaseConfigured) {
+    const state = await fetchRoomState(roomId);
+    if (!state) throw new Error('This theater room could not be found or has ended.');
+    return;
+  }
   await ensureSignedIn();
   try {
     await callable<{ roomId: string; password?: string }, { ok: boolean; room: RoomSummary }>(
       'verifyWatchRoomAccess',
     )({ roomId, password });
   } catch (error) {
-    if (!isFunctionsUnavailable(error) || !canUseLocalRoomBackend) throw error;
+    if (!isFunctionsUnavailable(error)) throw error;
+    if (!canUseLocalRoomBackend) {
+      // Direct reads are authorised by the database rules; this also surfaces a
+      // clear "not found / ended" message instead of a transport error.
+      await readRoomDirect(roomId);
+      return;
+    }
     await callRoomService<{ password?: string }, { ok: boolean }>(
       'verifyWatchRoomAccess',
       `/api/rooms/${encodeURIComponent(roomId)}/verify`,
@@ -865,8 +957,11 @@ class FirebaseRoomSocket implements RoomSocket {
 export function createRoomSocket(
   roomId: string,
   identity: RoomIdentity,
-  backend: 'firebase' | 'local' = 'firebase',
+  backend: 'firebase' | 'local' | 'supabase' = 'firebase',
 ): RoomSocket {
+  if (backend === 'supabase') {
+    return new SupabaseRoomSocket(roomId, getSupabaseGuestId(), identity) as unknown as RoomSocket;
+  }
   if (backend === 'local') {
     return new LocalRoomSocket(roomId, identity);
   }

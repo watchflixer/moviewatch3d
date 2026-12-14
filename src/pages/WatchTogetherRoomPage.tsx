@@ -37,6 +37,7 @@ import {
 } from '../types/allflix';
 import { useAppStore } from '../store/useAppStore';
 import { canUseLocalRoomBackend } from '../lib/api';
+import { supabaseConfigured } from '../lib/supabase';
 import { CinemaScene } from '../features/cinema/components/CinemaScene';
 import { CinemaQualityOption, useCinemaStore } from '../features/cinema/store/useCinemaStore';
 import { cinemaAudioEngine } from '../features/cinema/utils/spatialAudio';
@@ -71,9 +72,13 @@ export const WatchTogetherRoomPage: React.FC = () => {
   const location = useLocation();
   // The lobby tells us which backend created the room; a direct link defaults
   // to Firebase and falls back to the bundled server if that is unreachable.
-  const [roomBackend, setRoomBackend] = useState<'firebase' | 'local'>(() => {
-    const state = location.state as { roomBackend?: 'firebase' | 'local' } | null;
-    return state?.roomBackend === 'local' ? 'local' : 'firebase';
+  const [roomBackend, setRoomBackend] = useState<'firebase' | 'local' | 'supabase'>(() => {
+    const state = location.state as { roomBackend?: 'firebase' | 'local' | 'supabase' } | null;
+    if (state?.roomBackend === 'local') return 'local';
+    // Rooms created from the lobby default to Supabase, which is the only
+    // backend that works on static hosting.
+    if (state?.roomBackend === 'supabase') return 'supabase';
+    return supabaseConfigured ? 'supabase' : 'firebase';
   });
   const {
     activeProfile,
