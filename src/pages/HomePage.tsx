@@ -7,6 +7,7 @@ import { useAppStore } from '../store/useAppStore';
 import { getDictionary } from '../i18n/messages';
 import { MovieRow } from '../components/catalog/MovieRow';
 import { SkeletonRow } from '../components/ui/SkeletonRow';
+import { apiUrl } from '../lib/api';
 
 export const HomePage: React.FC<{ onWatchTogether: (movie: MovieItem) => void }> = ({
   onWatchTogether,
@@ -18,7 +19,7 @@ export const HomePage: React.FC<{ onWatchTogether: (movie: MovieItem) => void }>
   const { data, isLoading } = useQuery({
     queryKey: ['discover-catalog'],
     queryFn: async () => {
-      const res = await fetch('/api/tmdb/discover');
+      const res = await fetch(apiUrl('/api/tmdb/discover'));
       if (!res.ok) return { movies: CATALOG_MOVIES };
       return (await res.json()) as { movies: MovieItem[] };
     },
@@ -45,7 +46,7 @@ export const HomePage: React.FC<{ onWatchTogether: (movie: MovieItem) => void }>
   const { data: heroMovie } = useQuery({
     queryKey: ['movie-details', heroBase.id],
     queryFn: async () => {
-      const res = await fetch(`/api/tmdb/movie/${encodeURIComponent(heroBase.id)}`);
+      const res = await fetch(apiUrl(`/api/tmdb/movie/${encodeURIComponent(heroBase.id)}`));
       if (!res.ok) return heroBase;
       const body = (await res.json()) as { movie?: MovieItem };
       return body.movie ?? heroBase;

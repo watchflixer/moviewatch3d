@@ -5,6 +5,7 @@ import { CATALOG_MOVIES } from '../data/catalog';
 import { useAppStore } from '../store/useAppStore';
 import { MovieItem } from '../types/allflix';
 import { MovieCard } from '../components/catalog/MovieCard';
+import { apiUrl } from '../lib/api';
 
 export const MyListPage: React.FC<{ onWatchTogether: (movie: MovieItem) => void }> = ({
   onWatchTogether,
@@ -13,7 +14,7 @@ export const MyListPage: React.FC<{ onWatchTogether: (movie: MovieItem) => void 
   const { data } = useQuery({
     queryKey: ['discover-catalog'],
     queryFn: async () => {
-      const res = await fetch('/api/tmdb/discover');
+      const res = await fetch(apiUrl('/api/tmdb/discover'));
       if (!res.ok) return { movies: CATALOG_MOVIES };
       return (await res.json()) as { movies: MovieItem[] };
     },

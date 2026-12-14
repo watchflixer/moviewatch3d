@@ -4,6 +4,7 @@ import { Lock, Globe, X } from 'lucide-react';
 import { CATALOG_MOVIES } from '../../data/catalog';
 import { MovieItem, PlaybackControlMode, RoomSummary } from '../../types/allflix';
 import { useAppStore } from '../../store/useAppStore';
+import { apiUrl, isApiConfigured } from '../../lib/api';
 
 export const CreateRoomModal: React.FC<{
   initialMovie?: MovieItem | null;
@@ -14,7 +15,7 @@ export const CreateRoomModal: React.FC<{
   const { data: discoverData } = useQuery({
     queryKey: ['discover-catalog'],
     queryFn: async () => {
-      const res = await fetch('/api/tmdb/discover');
+      const res = await fetch(apiUrl('/api/tmdb/discover'));
       if (!res.ok) return { movies: CATALOG_MOVIES };
       return (await res.json()) as { movies: MovieItem[] };
     },
@@ -41,9 +42,13 @@ export const CreateRoomModal: React.FC<{
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isApiConfigured) {
+      showToast('Watch Together is unavailable on static GitHub Pages. Open the Render deployment to create a room.', 'error');
+      return;
+    }
     setSubmitting(true);
     try {
-      const res = await fetch('/api/rooms', {
+      const res = await fetch(apiUrl('/api/rooms'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -78,6 +78,8 @@ Because Watch Together requires persistent WebSockets (Socket.IO) and WebRTC sig
 2. Start command: `npm start`
 3. Set environment variables (`NODE_ENV=production`, `TMDB_API_KEY`, `YOUTUBE_API_KEY`, `APP_URL`).
 
+For Render, the repository includes a Blueprint at `render.yaml`. Create a new Blueprint from this repository and open its deployed service URL; it serves both the app and room backend on the same origin. The free instance can sleep when idle, and active rooms are cleared when the server restarts because room state is currently in memory.
+
 ### Option B: Split Frontend (Vercel) + Real-Time Backend (Railway/Render)
 1. Deploy the Express + Socket.IO backend (`server.ts`) to Railway or Render.
 2. Deploy the Vite static frontend (`dist/`) to Vercel, routing `/api/*` and `/socket.io/*` rewrites to your Railway/Render service URL in `vercel.json`.

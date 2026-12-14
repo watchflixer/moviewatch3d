@@ -5,6 +5,7 @@ import { MovieItem } from '../../types/allflix';
 import { useAppStore } from '../../store/useAppStore';
 import { CATALOG_MOVIES } from '../../data/catalog';
 import { getDictionary } from '../../i18n/messages';
+import { apiUrl } from '../../lib/api';
 
 function formatCurrencyUsd(amount?: number): string | null {
   if (!amount || amount <= 0) return null;
@@ -26,7 +27,7 @@ export const MovieDetailsModal: React.FC<{
   const { data: hydratedMovie, isFetching } = useQuery({
     queryKey: ['movie-details', movie.id],
     queryFn: async () => {
-      const res = await fetch(`/api/tmdb/movie/${encodeURIComponent(movie.id)}`);
+      const res = await fetch(apiUrl(`/api/tmdb/movie/${encodeURIComponent(movie.id)}`));
       if (!res.ok) return movie;
       const body = (await res.json()) as { movie?: MovieItem };
       return body.movie ?? movie;

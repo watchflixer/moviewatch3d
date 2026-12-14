@@ -4,6 +4,7 @@ import { ALL_GENRES, CATALOG_MOVIES } from '../data/catalog';
 import { MovieItem } from '../types/allflix';
 import { MovieCard } from '../components/catalog/MovieCard';
 import { SkeletonRow } from '../components/ui/SkeletonRow';
+import { apiUrl } from '../lib/api';
 
 type StreamFilter = 'all' | 'free-all' | 'live-m3u8' | 'full-movies';
 
@@ -16,7 +17,7 @@ export const BrowsePage: React.FC<{ onWatchTogether: (movie: MovieItem) => void 
   const { data, isLoading } = useQuery({
     queryKey: ['discover-catalog'],
     queryFn: async () => {
-      const res = await fetch('/api/tmdb/discover');
+      const res = await fetch(apiUrl('/api/tmdb/discover'));
       if (!res.ok) return { movies: CATALOG_MOVIES };
       return (await res.json()) as { movies: MovieItem[] };
     },

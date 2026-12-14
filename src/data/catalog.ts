@@ -1,5 +1,7 @@
 import { MovieItem } from '../types/allflix';
 
+const ASSET_BASE_URL = typeof window !== 'undefined' ? import.meta.env.BASE_URL : '/';
+
 function escapeXml(input: string): string {
   return input.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -692,8 +694,8 @@ export const OPEN_CINEMA_VOD_MOVIES: MovieItem[] = [
     rating: 8.4,
     maturityRating: 'PG-13',
     genres: ['Sci-Fi', 'Action', 'Drama'],
-    posterUrl: `${import.meta.env.BASE_URL}src/assets/images/poster_solaris_drift_1797190108534.jpg`,
-    backdropUrl: `${import.meta.env.BASE_URL}src/assets/images/hero_eclipse_horizon_1797190108561.jpg`,
+    posterUrl: `${ASSET_BASE_URL}src/assets/images/poster_solaris_drift_1797190108534.jpg`,
+    backdropUrl: `${ASSET_BASE_URL}src/assets/images/hero_eclipse_horizon_1797190108561.jpg`,
     youtubeId: 'R6MlUcmOul8',
     streamType: 'hls',
     hlsUrl: 'https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8',
@@ -732,8 +734,8 @@ export const OPEN_CINEMA_VOD_MOVIES: MovieItem[] = [
     rating: 8.5,
     maturityRating: 'G',
     genres: ['Animation', 'Comedy', 'Adventure'],
-    posterUrl: `${import.meta.env.BASE_URL}src/assets/images/poster_coastal_typhoon_1797190109580.jpg`,
-    backdropUrl: `${import.meta.env.BASE_URL}src/assets/images/poster_coastal_typhoon_1797190109580.jpg`,
+    posterUrl: `${ASSET_BASE_URL}src/assets/images/poster_coastal_typhoon_1797190109580.jpg`,
+    backdropUrl: `${ASSET_BASE_URL}src/assets/images/poster_coastal_typhoon_1797190109580.jpg`,
     youtubeId: 'aqz-KE-bpKQ',
     streamType: 'hls',
     hlsUrl: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
@@ -2123,8 +2125,8 @@ export const PINOY_OFFICIAL_MOVIES: MovieItem[] = [
     genres: ['Romance', 'Comedy', 'Drama'],
     studio: 'Regal Entertainment',
     isVivaFilm: true,
-    posterUrl: `${import.meta.env.BASE_URL}src/assets/images/poster_vermilion_vow_1797190108871.jpg`,
-    backdropUrl: `${import.meta.env.BASE_URL}src/assets/images/poster_vermilion_vow_1797190108871.jpg`,
+    posterUrl: `${ASSET_BASE_URL}src/assets/images/poster_vermilion_vow_1797190108871.jpg`,
+    backdropUrl: `${ASSET_BASE_URL}src/assets/images/poster_vermilion_vow_1797190108871.jpg`,
     overview:
       'Official full-length Filipino romantic comedy uploaded free by Regal Entertainment Inc.: two unlikely hearts collide over street-side pares, late-night shifts, and second chances.',
     cast: [{ name: 'Regal Entertainment Inc.', role: 'Official Full Movie' }],

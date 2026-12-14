@@ -17,18 +17,35 @@ import { RoomManager } from './server/roomManager';
 import { AvatarKey, LightingPreset, MovieItem } from './src/types/allflix';
 import { sanitizeChatInput } from './src/utils/cinemaLogic';
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const app = express();
 const server = http.createServer(app);
+const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? 'https://watchflixer.github.io,http://localhost:3000')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 const io = new SocketIOServer(server, {
   cors: {
-    origin: true,
+    origin: allowedOrigins,
     methods: ['GET', 'POST'],
   },
   transports: ['websocket', 'polling'],
 });
 
 app.set('trust proxy', 1);
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && allowedOrigins.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  }
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(204);
+  }
+  return next();
+});
 app.use(express.json({ limit: '100kb' }));
 
 const apiLimiter = rateLimit({
@@ -854,6 +871,10 @@ app.get('/api/viva-films', async (_req, res) => {
 });
 
 // Room Lobby API
+app.get('/healthz', (_req, res) => {
+  res.json({ status: 'ok' });
+});
+
 app.get('/api/rooms', (_req, res) => {
   res.json({ rooms: roomManager.listPublicRooms() });
 });

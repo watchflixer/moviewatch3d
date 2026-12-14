@@ -7,6 +7,7 @@ import { useAppStore } from '../store/useAppStore';
 import { getDictionary } from '../i18n/messages';
 import { CreateRoomModal } from '../components/cinema/CreateRoomModal';
 import { SkeletonRow } from '../components/ui/SkeletonRow';
+import { apiUrl, isApiConfigured } from '../lib/api';
 
 export const WatchTogetherLobbyPage: React.FC<{
   preselectedMovie?: MovieItem | null;
@@ -24,7 +25,7 @@ export const WatchTogetherLobbyPage: React.FC<{
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['public-rooms'],
     queryFn: async () => {
-      const res = await fetch('/api/rooms');
+      const res = await fetch(apiUrl('/api/rooms'));
       if (!res.ok) return { rooms: [] as RoomSummary[] };
       return (await res.json()) as { rooms: RoomSummary[] };
     },
@@ -37,7 +38,7 @@ export const WatchTogetherLobbyPage: React.FC<{
     e.preventDefault();
     if (!joinCode.trim()) return;
     try {
-      const res = await fetch('/api/rooms/join-by-code', {
+      const res = await fetch(apiUrl('/api/rooms/join-by-code'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: joinCode.trim().toUpperCase(), password: joinPassword || undefined }),
@@ -137,6 +138,11 @@ export const WatchTogetherLobbyPage: React.FC<{
 
       {/* Public Rooms List */}
       <section className="space-y-5">
+        {!isApiConfigured && (
+          <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-[var(--af-text-muted)]">
+            GitHub Pages hosts only the static website, so Watch Together rooms are unavailable here. Open the full-stack Render deployment to create or join rooms.
+          </div>
+        )}
         <div className="flex items-center justify-between">
           <h2 className="font-display text-2xl font-bold">{t.publicRooms}</h2>
           <button

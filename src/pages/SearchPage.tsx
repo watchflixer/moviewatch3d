@@ -7,6 +7,7 @@ import { MovieCard } from '../components/catalog/MovieCard';
 import { SkeletonRow } from '../components/ui/SkeletonRow';
 import { useAppStore } from '../store/useAppStore';
 import { getDictionary } from '../i18n/messages';
+import { apiUrl } from '../lib/api';
 
 export const SearchPage: React.FC<{ onWatchTogether: (movie: MovieItem) => void }> = ({
   onWatchTogether,
@@ -34,7 +35,7 @@ export const SearchPage: React.FC<{ onWatchTogether: (movie: MovieItem) => void 
       if (genre !== 'All') params.set('genre', genre);
       if (year) params.set('year', year);
       if (minRating !== '0') params.set('minRating', minRating);
-      const res = await fetch(`/api/tmdb/search?${params.toString()}`);
+      const res = await fetch(apiUrl(`/api/tmdb/search?${params.toString()}`));
       if (!res.ok) return { movies: [] as MovieItem[] };
       return (await res.json()) as { movies: MovieItem[] };
     },

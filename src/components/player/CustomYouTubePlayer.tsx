@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { MovieItem, StreamSourceOption } from '../../types/allflix';
 import { useAppStore } from '../../store/useAppStore';
+import { apiUrl } from '../../lib/api';
 
 declare global {
   interface Window {
@@ -125,7 +126,7 @@ export const CustomYouTubePlayer: React.FC<{
       return;
     }
     setTrailerResolved(false);
-    fetch(`/api/tmdb/movie/${encodeURIComponent(movie.id)}`)
+    fetch(apiUrl(`/api/tmdb/movie/${encodeURIComponent(movie.id)}`))
       .then((res) => (res.ok ? (res.json() as Promise<{ movie?: MovieItem }>) : null))
       .then((data) => {
         if (cancelled) return;

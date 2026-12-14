@@ -6,6 +6,7 @@ import { CATALOG_MOVIES } from '../data/catalog';
 import { MovieCard } from '../components/catalog/MovieCard';
 import { useAppStore } from '../store/useAppStore';
 import { SkeletonRow } from '../components/ui/SkeletonRow';
+import { apiUrl } from '../lib/api';
 
 export const VivaFilmsPage: React.FC<{ onWatchTogether: (movie: MovieItem) => void }> = ({
   onWatchTogether,
@@ -15,7 +16,7 @@ export const VivaFilmsPage: React.FC<{ onWatchTogether: (movie: MovieItem) => vo
   const { data, isLoading } = useQuery({
     queryKey: ['viva-films'],
     queryFn: async () => {
-      const res = await fetch('/api/viva-films');
+      const res = await fetch(apiUrl('/api/viva-films'));
       if (!res.ok) {
         return {
           channelName: 'Viva Films Official',

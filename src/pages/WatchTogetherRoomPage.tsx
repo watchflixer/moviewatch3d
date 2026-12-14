@@ -44,6 +44,7 @@ import { LIGHTING_PRESET_BRIGHTNESS, computeSyncedTime, shouldSeekForDrift } fro
 import { loadYouTubeIframeAPI, YTPlayerInstance } from '../components/player/CustomYouTubePlayer';
 import { useWebRTCVoice } from '../hooks/useWebRTCVoice';
 import { AvatarBadge } from '../components/ui/BrandLogo';
+import { API_BASE_URL, apiUrl } from '../lib/api';
 
 const REACTION_EMOJIS = ['👏', '😂', '😱', '❤️', '🍿', '🔥'];
 
@@ -169,7 +170,7 @@ export const WatchTogetherRoomPage: React.FC = () => {
   // Verify password if room requires one
   useEffect(() => {
     let active = true;
-    fetch(`/api/rooms/${encodeURIComponent(roomId)}/verify`, {
+    fetch(apiUrl(`/api/rooms/${encodeURIComponent(roomId)}/verify`), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
@@ -196,7 +197,7 @@ export const WatchTogetherRoomPage: React.FC = () => {
   useEffect(() => {
     if (!passwordVerified || !roomId) return;
 
-    const socket = io({ transports: ['websocket', 'polling'] });
+    const socket = io(API_BASE_URL || undefined, { transports: ['websocket', 'polling'] });
     socketRef.current = socket;
 
     socket.on('connect', () => {
@@ -682,7 +683,7 @@ export const WatchTogetherRoomPage: React.FC = () => {
 
   const handleCopyInvite = async () => {
     if (!roomState) return;
-    const url = `${window.location.origin}/room/${roomState.id}`;
+    const url = `${window.location.origin}${import.meta.env.BASE_URL}room/${roomState.id}`;
     await navigator.clipboard?.writeText(url).catch(() => undefined);
     setCopiedCode(true);
     showToast(`Copied invite link (Code: ${roomState.code})`, 'success');
@@ -695,7 +696,7 @@ export const WatchTogetherRoomPage: React.FC = () => {
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/verify`, {
+            const res = await fetch(apiUrl(`/api/rooms/${encodeURIComponent(roomId)}/verify`), {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ password: roomPassword }),
