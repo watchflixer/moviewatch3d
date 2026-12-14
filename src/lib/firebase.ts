@@ -3,6 +3,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
   signInAnonymously,
   signOut as fbSignOut,
 } from 'firebase/auth';
@@ -99,6 +100,7 @@ void testConnection();
 
 export {
   signInWithPopup,
+  signInWithRedirect,
   signInAnonymously,
   fbSignOut,
   doc,
