@@ -275,3 +275,8 @@ grant execute on function public.update_room_playback(uuid, uuid, boolean, doubl
 grant execute on function public.update_room_lighting(uuid, uuid, text, double precision) to anon, authenticated;
 grant execute on function public.heartbeat_room(uuid, uuid) to anon, authenticated;
 grant execute on function public.join_room_by_code(text) to anon, authenticated;
+
+-- Defence in depth: browsers write only through the RPCs above.
+revoke insert, update, delete on public.watch_rooms from anon, authenticated;
+revoke insert, update, delete on public.room_participants from anon, authenticated;
+revoke insert, update, delete on public.room_messages from anon, authenticated;
