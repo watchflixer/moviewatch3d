@@ -4,14 +4,15 @@ import { Lock, Globe, X } from 'lucide-react';
 import { CATALOG_MOVIES } from '../../data/catalog';
 import { MovieItem, PlaybackControlMode, RoomSummary } from '../../types/allflix';
 import { useAppStore } from '../../store/useAppStore';
-import { apiUrl, isApiConfigured } from '../../lib/api';
+import { apiUrl } from '../../lib/api';
+import { createWatchRoom } from '../../lib/roomRealtime';
 
 export const CreateRoomModal: React.FC<{
   initialMovie?: MovieItem | null;
   onClose: () => void;
   onCreated: (room: RoomSummary) => void;
 }> = ({ initialMovie, onClose, onCreated }) => {
-  const { activeProfile, firebaseUser, guestId, showToast } = useAppStore();
+  const { activeProfile, firebaseUser, showToast } = useAppStore();
   const { data: discoverData } = useQuery({
     queryKey: ['discover-catalog'],
     queryFn: async () => {
@@ -42,35 +43,21 @@ export const CreateRoomModal: React.FC<{
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isApiConfigured) {
-      showToast('Watch Together is unavailable on static GitHub Pages. Open the Render deployment to create a room.', 'error');
-      return;
-    }
     setSubmitting(true);
     try {
-      const res = await fetch(apiUrl('/api/rooms'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: name.trim(),
-          movieId,
-          hostUserId: firebaseUser?.uid ?? guestId,
-          hostName: activeProfile?.name ?? firebaseUser?.displayName ?? 'Guest Host',
-          isPrivate,
-          password: isPrivate ? password : '',
-          maxSeats,
-          playbackControl,
-        }),
+      const movie = availableMovies.find((item) => item.id === movieId) ?? CATALOG_MOVIES[0];
+      const room = await createWatchRoom({
+        name: name.trim(),
+        movie,
+        hostName: activeProfile?.name ?? firebaseUser?.displayName ?? 'Guest Host',
+        isPrivate,
+        password: isPrivate ? password : '',
+        maxSeats,
+        playbackControl,
       });
-      if (!res.ok) {
-        const err = (await res.json()) as { error?: string };
-        showToast(err.error || 'Could not create theater room', 'error');
-        return;
-      }
-      const data = (await res.json()) as { room: RoomSummary };
-      onCreated(data.room);
-    } catch {
-      showToast('Network error creating room', 'error');
+      onCreated(room);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not create theater room', 'error');
     } finally {
       setSubmitting(false);
     }

@@ -63,6 +63,7 @@ const AppShell: React.FC = () => {
               email: user.email,
               displayName: user.displayName,
               emailVerified: user.emailVerified,
+              isAnonymous: user.isAnonymous,
             }
           : null,
       );

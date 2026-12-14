@@ -21,6 +21,7 @@ import {
   OperationType,
   query,
   serverTimestamp,
+  signInAnonymously,
   setDoc,
   signInWithPopup,
   where,
@@ -98,6 +99,7 @@ interface AuthUserSummary {
   email: string | null;
   displayName: string | null;
   emailVerified: boolean;
+  isAnonymous?: boolean;
 }
 
 interface AppState {
@@ -122,7 +124,7 @@ interface AppState {
   setLanguage: (lang: LanguageCode) => void;
   setSplashDone: (done: boolean) => void;
   setAuthState: (user: AuthUserSummary | null) => Promise<void>;
-  enterGuestMode: () => void;
+  enterGuestMode: () => Promise<void>;
   signInGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
   selectProfile: (profile: ViewerProfile) => void;
@@ -187,6 +189,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   setAuthState: async (user) => {
     if (!user) {
       set({ authReady: true, firebaseUser: null });
+      return;
+    }
+
+    if (user.isAnonymous) {
+      saveLocalSnapshot({ isGuest: true, guestId: user.uid });
+      set({ authReady: true, firebaseUser: null, isGuest: true, guestId: user.uid });
       return;
     }
 
@@ -277,13 +285,25 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  enterGuestMode: () => {
+  enterGuestMode: async () => {
     const profiles = get().profiles;
-    saveLocalSnapshot({ isGuest: true, activeProfileId: profiles[0]?.id ?? null });
-    set({
-      isGuest: true,
-      activeProfile: profiles[0] ?? null,
-    });
+    try {
+      const credential = await signInAnonymously(auth);
+      saveLocalSnapshot({
+        isGuest: true,
+        guestId: credential.user.uid,
+        activeProfileId: profiles[0]?.id ?? null,
+      });
+      set({ isGuest: true, guestId: credential.user.uid, activeProfile: profiles[0] ?? null });
+    } catch (error) {
+      const errorCode = error instanceof Error ? error.message : '';
+      get().showToast(
+        errorCode.includes('operation-not-allowed')
+          ? 'Enable Anonymous sign-in in Firebase Authentication to use guest rooms.'
+          : 'Guest sign-in failed. Check Firebase Authentication settings and try again.',
+        'error',
+      );
+    }
   },
 
   signInGoogle: async () => {

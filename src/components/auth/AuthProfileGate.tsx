@@ -63,7 +63,7 @@ export const AuthProfileGate: React.FC = () => {
 
             <button
               type="button"
-              onClick={enterGuestMode}
+              onClick={() => void enterGuestMode()}
               className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors"
             >
               <UserCheck className="w-4 h-4" />

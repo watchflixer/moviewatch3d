@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { io, Socket } from 'socket.io-client';
 import Hls from 'hls.js';
 import {
   Armchair,
@@ -44,7 +43,8 @@ import { LIGHTING_PRESET_BRIGHTNESS, computeSyncedTime, shouldSeekForDrift } fro
 import { loadYouTubeIframeAPI, YTPlayerInstance } from '../components/player/CustomYouTubePlayer';
 import { useWebRTCVoice } from '../hooks/useWebRTCVoice';
 import { AvatarBadge } from '../components/ui/BrandLogo';
-import { API_BASE_URL, apiUrl } from '../lib/api';
+import { createRoomSocket, RoomSocket, verifyWatchRoomAccess } from '../lib/roomRealtime';
+import { auth } from '../lib/firebase';
 
 const REACTION_EMOJIS = ['👏', '😂', '😱', '❤️', '🍿', '🔥'];
 
@@ -72,11 +72,11 @@ export const WatchTogetherRoomPage: React.FC = () => {
     showToast,
   } = useAppStore();
 
-  const myUserId = firebaseUser?.uid ?? guestId;
+  const myUserId = firebaseUser?.uid ?? auth.currentUser?.uid ?? guestId;
   const myUsername = activeProfile?.name ?? firebaseUser?.displayName ?? 'Guest';
   const myAvatarKey = activeProfile?.avatarKey ?? 'crimson';
 
-  const socketRef = useRef<Socket | null>(null);
+  const socketRef = useRef<RoomSocket | null>(null);
   const [socketReady, setSocketReady] = useState(false);
   const [roomState, setRoomState] = useState<RoomFullState | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -170,34 +170,31 @@ export const WatchTogetherRoomPage: React.FC = () => {
   // Verify password if room requires one
   useEffect(() => {
     let active = true;
-    fetch(apiUrl(`/api/rooms/${encodeURIComponent(roomId)}/verify`), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    })
-      .then(async (res) => {
-        if (!active) return;
-        if (res.status === 403) {
-          setPasswordNeeded(true);
-        } else if (res.ok) {
-          setPasswordVerified(true);
-        } else {
-          setJoinError('This theater room could not be found or has ended.');
-        }
+    void verifyWatchRoomAccess(roomId)
+      .then(() => {
+        if (active) setPasswordVerified(true);
       })
-      .catch(() => {
-        if (active) setJoinError('Unable to reach theater server.');
+      .catch((error: unknown) => {
+        if (!active) return;
+        const code = (error as { code?: string }).code;
+        if (code === 'functions/permission-denied') {
+          setPasswordNeeded(true);
+        } else if (code === 'functions/not-found') {
+          setJoinError('This theater room could not be found or has ended.');
+        } else {
+          setJoinError(error instanceof Error ? error.message : 'Unable to reach Firebase room service.');
+        }
       });
     return () => {
       active = false;
     };
   }, [roomId]);
 
-  // Connect Socket.IO once passwordVerified
+  // Connect to the Firebase room after access has been granted.
   useEffect(() => {
     if (!passwordVerified || !roomId) return;
 
-    const socket = io(API_BASE_URL || undefined, { transports: ['websocket', 'polling'] });
+    const socket = createRoomSocket(roomId, { username: myUsername, avatarKey: myAvatarKey });
     socketRef.current = socket;
 
     socket.on('connect', () => {
@@ -260,9 +257,13 @@ export const WatchTogetherRoomPage: React.FC = () => {
       showToast('You were removed from the theater by the host.', 'error');
       navigate('/watch-together');
     });
+    socket.on('room:error', ({ message }) => {
+      setJoinError(message);
+      showToast(message, 'error');
+    });
 
+    socket.connect();
     return () => {
-      socket.emit('room:leave');
       socket.disconnect();
       socketRef.current = null;
       setSocketReady(false);
@@ -696,16 +697,12 @@ export const WatchTogetherRoomPage: React.FC = () => {
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            const res = await fetch(apiUrl(`/api/rooms/${encodeURIComponent(roomId)}/verify`), {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ password: roomPassword }),
-            });
-            if (res.ok) {
+            try {
+              await verifyWatchRoomAccess(roomId, roomPassword);
               setPasswordVerified(true);
               setPasswordNeeded(false);
-            } else {
-              showToast('Incorrect room password', 'error');
+            } catch (error) {
+              showToast(error instanceof Error ? error.message : 'Incorrect room password', 'error');
             }
           }}
           className="max-w-sm w-full rounded-2xl bg-[var(--af-surface)] border border-[var(--af-border)] p-6 space-y-4"

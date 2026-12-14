@@ -7,7 +7,7 @@ import { useAppStore } from '../store/useAppStore';
 import { getDictionary } from '../i18n/messages';
 import { CreateRoomModal } from '../components/cinema/CreateRoomModal';
 import { SkeletonRow } from '../components/ui/SkeletonRow';
-import { apiUrl, isApiConfigured } from '../lib/api';
+import { joinWatchRoomByCode, listPublicWatchRooms } from '../lib/roomRealtime';
 
 export const WatchTogetherLobbyPage: React.FC<{
   preselectedMovie?: MovieItem | null;
@@ -22,44 +22,31 @@ export const WatchTogetherLobbyPage: React.FC<{
   const [joinPassword, setJoinPassword] = useState('');
   const [needsPassword, setNeedsPassword] = useState(false);
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['public-rooms'],
     queryFn: async () => {
-      const res = await fetch(apiUrl('/api/rooms'));
-      if (!res.ok) return { rooms: [] as RoomSummary[] };
-      return (await res.json()) as { rooms: RoomSummary[] };
+      return listPublicWatchRooms();
     },
     refetchInterval: 8000,
   });
 
-  const rooms = data?.rooms ?? [];
+  const rooms = data ?? [];
 
   const handleJoinByCode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!joinCode.trim()) return;
     try {
-      const res = await fetch(apiUrl('/api/rooms/join-by-code'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: joinCode.trim().toUpperCase(), password: joinPassword || undefined }),
-      });
-      const body = (await res.json()) as {
-        room?: RoomSummary;
-        error?: string;
-        requiresPassword?: boolean;
-      };
-      if (res.status === 401 || res.status === 403) {
+      const room = await joinWatchRoomByCode(joinCode.trim().toUpperCase(), joinPassword || undefined);
+      setNeedsPassword(false);
+      navigate(`/room/${room.id}`);
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === 'functions/permission-denied') {
         setNeedsPassword(true);
-        showToast(body.error || 'Password required for this room', 'error');
+        showToast(error instanceof Error ? error.message : 'Password required for this room', 'error');
         return;
       }
-      if (!res.ok || !body.room) {
-        showToast(body.error || 'Theater not found', 'error');
-        return;
-      }
-      navigate(`/room/${body.room.id}`);
-    } catch {
-      showToast('Failed to look up theater code', 'error');
+      showToast(error instanceof Error ? error.message : 'Failed to look up theater code', 'error');
     }
   };
 
@@ -138,10 +125,11 @@ export const WatchTogetherLobbyPage: React.FC<{
 
       {/* Public Rooms List */}
       <section className="space-y-5">
-        {!isApiConfigured && (
-          <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-[var(--af-text-muted)]">
-            GitHub Pages hosts only the static website, so Watch Together rooms are unavailable here. Open the full-stack Render deployment to create or join rooms.
-          </div>
+        {isError && (
+          <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-[var(--af-text-muted)]">
+            Could not load Firebase rooms. Confirm Realtime Database and the room Cloud Functions are deployed.
+            {error instanceof Error ? ` ${error.message}` : ''}
+          </p>
         )}
         <div className="flex items-center justify-between">
           <h2 className="font-display text-2xl font-bold">{t.publicRooms}</h2>

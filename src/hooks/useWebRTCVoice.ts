@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Socket } from 'socket.io-client';
 import { RoomParticipant, SeatPosition3D } from '../types/allflix';
 import { cinemaAudioEngine } from '../features/cinema/utils/spatialAudio';
+import { RoomSocket } from '../lib/roomRealtime';
 
 interface PeerEntry {
   pc: RTCPeerConnection;
@@ -13,7 +13,7 @@ const RTC_CONFIG: RTCConfiguration = {
 };
 
 export function useWebRTCVoice(params: {
-  socket: Socket | null;
+  socket: RoomSocket | null;
   roomId: string;
   myUserId: string;
   participants: RoomParticipant[];

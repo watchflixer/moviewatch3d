@@ -3,6 +3,7 @@
   "appId": "1:384400720552:web:016d64eacdba823f17b89d",
   "apiKey": "AIzaSyBhD5aBCx0CNNfpXBCiJ3Z3T6UdlF0A3Rs",
   "authDomain": "optimistic-perception-2c43l.firebaseapp.com",
+  "databaseURL": "https://optimistic-perception-2c43l-default-rtdb.firebaseio.com",
   "firestoreDatabaseId": "ai-studio-c545ca70-d054-49f6-ab16-204323b1bad1",
   "storageBucket": "optimistic-perception-2c43l.firebasestorage.app",
   "messagingSenderId": "384400720552",

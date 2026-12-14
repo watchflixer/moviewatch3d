@@ -3,8 +3,11 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInAnonymously,
   signOut as fbSignOut,
 } from 'firebase/auth';
+import { getDatabase } from 'firebase/database';
+import { getFunctions } from 'firebase/functions';
 import {
   getFirestore,
   doc,
@@ -23,6 +26,11 @@ import firebaseConfig from '../../firebase-applet-config.json';
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+export const realtimeDb = getDatabase(
+  app,
+  firebaseConfig.databaseURL ?? `https://${firebaseConfig.projectId}-default-rtdb.firebaseio.com`,
+);
+export const functions = getFunctions(app);
 export const googleProvider = new GoogleAuthProvider();
 
 export enum OperationType {
@@ -91,6 +99,7 @@ void testConnection();
 
 export {
   signInWithPopup,
+  signInAnonymously,
   fbSignOut,
   doc,
   collection,

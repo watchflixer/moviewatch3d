@@ -1,6 +1,6 @@
 # AllFlix — Legal Cinema Streaming & 3D Watch Together Platform
 
-AllFlix is a full-stack, ad-free legal cinema streaming application featuring a Netflix-inspired discovery interface, dedicated **Viva Films Official** embeds, and a real-time **3D Watch Together** theater powered by Three.js, Socket.IO, WebRTC, and Firebase.
+AllFlix is an ad-free legal cinema streaming application featuring a Netflix-inspired discovery interface, dedicated **Viva Films Official** embeds, and a real-time **3D Watch Together** theater powered by Three.js, Firebase Realtime Database, Firebase Cloud Functions, WebRTC, and Firebase Authentication.
 
 > **Legal Disclaimer:** AllFlix does not host any video files. All titles stream exclusively via the official YouTube IFrame Player API from authorized channels and open-cinema releases. This product uses the TMDB API but is not endorsed or certified by TMDB.
 
@@ -12,25 +12,24 @@ AllFlix is a full-stack, ad-free legal cinema streaming application featuring a 
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                         Client (React 19 + Vite)                        │
 │  Zustand State │ React Query │ React Router │ Tailwind v4 │ Motion      │
-│  Three.js 3D Cinema Hall │ Custom YouTube IFrame Player │ WebRTC Mesh   │
+│  Three.js 3D Cinema Hall │ Firebase RTDB rooms │ WebRTC Mesh           │
 └───────────────────────────────┬──────────────────────┬──────────────────┘
-                                │ REST + Socket.IO     │ Auth & Firestore
-                                ▼                      ▼
-┌──────────────────────────────────────────┐  ┌───────────────────────────┐
-│   Node.js + Express + Socket.IO Server   │  │     Firebase Platform     │
-│  • /api/tmdb/* (Server-side API Proxy)   │  │  • Google Authentication  │
-│  • /api/viva-films (Official Channel)    │  │  • Profiles & My List     │
-│  • /api/rooms (bcrypt Passwords + Lobby) │  │  • Continue Watching      │
-│  • Atomic Seat Locking & Drift Sync      │  │  • Hardened Rules (RBAC)  │
-└──────────────────────────────────────────┘  └───────────────────────────┘
+                                │ Firebase RTDB + Functions
+                                ▼
+┌──────────────────────────────┐  ┌─────────────────────────────────────┐
+│ Firebase Realtime Database   │  │ Firebase Cloud Functions           │
+│ • Live rooms, presence, chat │  │ • Room creation & code lookup       │
+│ • Seats, playback, signaling│  │ • Private-room password verification│
+└──────────────────────────────┘  └─────────────────────────────────────┘
 ```
 
 ---
 
 ## Folder Structure
 
-- `server.ts` — Express HTTP server, Socket.IO real-time theater hub, rate limiting, TMDB proxy, and Vite dev/prod middleware.
-- `server/roomManager.ts` — Authoritative room manager, `bcryptjs` password hashing, and host moderation actions.
+- `server.ts` — Express HTTP server, rate limiting, TMDB proxy, and Vite dev/prod middleware.
+- `src/lib/roomRealtime.ts` — Firebase Realtime Database room state, presence, seat claims, chat, and WebRTC signaling.
+- `functions/src/index.ts` — Trusted Firebase callables for room creation, invite/password verification, and public lobby listing.
 - `src/utils/cinemaLogic.ts` — Pure decoupled logic for 3D stadium seat layout, atomic seat locking, playback drift reconciliation, XSS sanitization, and profanity filtering.
 - `src/components/cinema/CinemaCanvas3D.tsx` — Three.js 3D theater with multi-part seats, viewer silhouettes, dynamic lighting presets, raycast seat selection, and smooth exponential camera transitions.
 - `src/components/player/CustomYouTubePlayer.tsx` — Official YouTube IFrame Player wrapper with keyboard shortcuts (`Space`/`K`, `M`, `F`, `←`/`→`), speed/quality controls, and embed-blocked fallback.
@@ -72,14 +71,15 @@ AllFlix is a full-stack, ad-free legal cinema streaming application featuring a 
 
 ## Deployment Guide
 
-### Option A: Railway / Render (Full-Stack Node + Socket.IO)
-Because Watch Together requires persistent WebSockets (Socket.IO) and WebRTC signaling, deploy `server.ts` as a single Node web service:
-1. Build command: `npm run build`
-2. Start command: `npm start`
-3. Set environment variables (`NODE_ENV=production`, `TMDB_API_KEY`, `YOUTUBE_API_KEY`, `APP_URL`).
+### Firebase Rooms (GitHub Pages frontend)
+Watch Together runs directly on Firebase and does not require a separate Render/Railway room server:
+1. In Firebase Console, enable **Anonymous** under Authentication → Sign-in method. This lets guest users participate while Firebase rules still authenticate room writes.
+2. Create a Realtime Database in the same project. Confirm `databaseURL` in `firebase-applet-config.json` matches the database URL shown in Firebase Console.
+3. Switch the Firebase project to the **Blaze** plan for Cloud Functions, then deploy the room functions and Realtime Database rules:
+   ```bash
+   npx firebase-tools login
+   npx firebase-tools deploy --only functions,database
+   ```
+4. The GitHub Pages Actions workflow will build and publish the frontend. Room state, presence, and WebRTC signaling are stored in Realtime Database; private-room password hashes stay server-side in Cloud Functions.
 
-For Render, the repository includes a Blueprint at `render.yaml`. Create a new Blueprint from this repository and open its deployed service URL; it serves both the app and room backend on the same origin. The free instance can sleep when idle, and active rooms are cleared when the server restarts because room state is currently in memory.
-
-### Option B: Split Frontend (Vercel) + Real-Time Backend (Railway/Render)
-1. Deploy the Express + Socket.IO backend (`server.ts`) to Railway or Render.
-2. Deploy the Vite static frontend (`dist/`) to Vercel, routing `/api/*` and `/socket.io/*` rewrites to your Railway/Render service URL in `vercel.json`.
+Cloud Functions deployment and Realtime Database creation must be enabled in the Firebase project; repository changes alone cannot activate Firebase services or change its billing plan. The optional Express server remains available for TMDB/catalog proxy features.
