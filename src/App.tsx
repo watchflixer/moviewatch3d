@@ -47,6 +47,7 @@ const AppShell: React.FC = () => {
     playingMovie,
     continueWatching,
     toast,
+    authReady,
     setAuthState,
     setSelectedMovie,
     setPlayingMovie,
@@ -55,19 +56,28 @@ const AppShell: React.FC = () => {
   const [watchTogetherMovie, setWatchTogetherMovie] = useState<MovieItem | null>(null);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (user) => {
-      void setAuthState(
-        user
-          ? {
-              uid: user.uid,
-              email: user.email,
-              displayName: user.displayName,
-              emailVerified: user.emailVerified,
-              isAnonymous: user.isAnonymous,
-            }
-          : null,
-      );
-    });
+    const unsub = onAuthStateChanged(
+      auth,
+      (user) => {
+        void setAuthState(
+          user
+            ? {
+                uid: user.uid,
+                email: user.email,
+                displayName: user.displayName,
+                emailVerified: user.emailVerified,
+                isAnonymous: user.isAnonymous,
+              }
+            : null,
+        );
+      },
+      (error) => {
+        // Initialization failure (offline, blocked domain, invalid config).
+        // Surface it as a resolved auth state so the gate never stays blank.
+        console.warn('AllFlix: auth initialization failed', error);
+        useAppStore.setState({ authReady: true });
+      },
+    );
     return unsub;
   }, [setAuthState]);
 
@@ -80,6 +90,21 @@ const AppShell: React.FC = () => {
 
   if (!splashDone) {
     return <SplashIntro />;
+  }
+
+  if (!authReady) {
+    // Firebase is still restoring the session — showing the gate here made the
+    // sign-in buttons appear inert because the profile list was not ready yet.
+    return (
+      <div className="min-h-screen bg-[#0B0B0F] text-white flex flex-col items-center justify-center gap-5 p-6">
+        <div
+          role="status"
+          aria-live="polite"
+          className="w-10 h-10 rounded-full border-2 border-white/15 border-t-[#E50914] animate-spin"
+        />
+        <p className="text-sm text-[#9AA1B2]">Restoring your session…</p>
+      </div>
+    );
   }
 
   const readyToBrowse = (Boolean(firebaseUser) || isGuest) && Boolean(activeProfile);

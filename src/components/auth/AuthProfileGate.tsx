@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, ShieldCheck, UserCheck } from 'lucide-react';
+import { AlertCircle, Loader2, Plus, ShieldCheck, UserCheck } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { AvatarBadge, BrandLogo } from '../ui/BrandLogo';
 import { AvatarKey } from '../../types/allflix';
@@ -18,6 +18,9 @@ export const AuthProfileGate: React.FC = () => {
     selectProfile,
     createProfile,
     signOut,
+    authPending,
+    authError,
+    dismissAuthError,
   } = useAppStore();
 
   const t = getDictionary(language);
@@ -52,21 +55,52 @@ export const AuthProfileGate: React.FC = () => {
           </div>
 
           <div className="rounded-2xl bg-[#14151C]/95 border border-white/10 p-6 sm:p-8 space-y-4">
+            {authError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-xl border border-[#E50914]/40 bg-[#E50914]/10 p-3.5 text-xs leading-relaxed text-[#FFD9DB]"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="flex-1 space-y-1">
+                  <p>{authError}</p>
+                  <button
+                    type="button"
+                    onClick={dismissAuthError}
+                    className="text-[10px] font-semibold uppercase tracking-wide text-[#FFD9DB]/70 hover:text-white"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
+
             <button
               type="button"
               onClick={() => void signInGoogle()}
-              className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#E50914] hover:bg-[#c80812] text-white font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors"
+              disabled={authPending !== 'none'}
+              aria-busy={authPending === 'google'}
+              className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#E50914] hover:bg-[#c80812] text-white font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <ShieldCheck className="w-4 h-4" />
-              {t.signInGoogle}
+              {authPending === 'google' ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <ShieldCheck className="w-4 h-4" />
+              )}
+              {authPending === 'google' ? 'Connecting to Google…' : t.signInGoogle}
             </button>
 
             <button
               type="button"
               onClick={() => void enterGuestMode()}
-              className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors"
+              disabled={authPending === 'guest'}
+              aria-busy={authPending === 'guest'}
+              className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <UserCheck className="w-4 h-4" />
+              {authPending === 'guest' ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <UserCheck className="w-4 h-4" />
+              )}
               {t.guestMode}
             </button>
 

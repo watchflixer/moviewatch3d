@@ -7,6 +7,7 @@ import {
   WatchProgressItem,
 } from '../types/allflix';
 import { CATALOG_MOVIES } from '../data/catalog';
+import { describeAuthError } from '../utils/authErrors';
 import {
   auth,
   collection,
@@ -41,11 +42,37 @@ interface LocalSnapshot {
   blockedUserIds: string[];
 }
 
+function isValidSnapshot(value: unknown): value is Partial<LocalSnapshot> {
+  if (!value || typeof value !== 'object') return false;
+  const snapshot = value as Partial<LocalSnapshot>;
+  // A corrupt snapshot must never crash the auth gate (profiles.map on undefined).
+  if (snapshot.profiles !== undefined && !Array.isArray(snapshot.profiles)) return false;
+  if (snapshot.myListIds !== undefined && !Array.isArray(snapshot.myListIds)) return false;
+  if (snapshot.continueWatching !== undefined && !Array.isArray(snapshot.continueWatching)) return false;
+  if (snapshot.blockedUserIds !== undefined && !Array.isArray(snapshot.blockedUserIds)) return false;
+  return true;
+}
+
 function loadLocalSnapshot(): LocalSnapshot {
   try {
     const raw = localStorage.getItem(LS_KEY);
     if (raw) {
-      return JSON.parse(raw) as LocalSnapshot;
+      const parsed: unknown = JSON.parse(raw);
+      if (isValidSnapshot(parsed)) {
+        const snapshot = parsed as Partial<LocalSnapshot>;
+        return {
+          theme: snapshot.theme === 'light' ? 'light' : 'dark',
+          language: snapshot.language === 'fil' ? 'fil' : 'en',
+          isGuest: Boolean(snapshot.isGuest),
+          guestId: typeof snapshot.guestId === 'string' ? snapshot.guestId : '',
+          profiles: snapshot.profiles ?? [],
+          activeProfileId: snapshot.activeProfileId ?? null,
+          myListIds: snapshot.myListIds ?? [],
+          continueWatching: snapshot.continueWatching ?? [],
+          blockedUserIds: snapshot.blockedUserIds ?? [],
+        };
+      }
+      console.warn('AllFlix: discarding invalid local snapshot');
     }
   } catch {
     // ignore storage failures
@@ -118,6 +145,10 @@ interface AppState {
   selectedMovie: MovieItem | null;
   playingMovie: MovieItem | null;
   toast: ToastMessage | null;
+  /** Which auth action is currently in flight, so the gate can show progress. */
+  authPending: 'none' | 'google' | 'guest';
+  /** Human-readable reason the last auth attempt failed (null when clear). */
+  authError: string | null;
 
   setTheme: (theme: 'dark' | 'light') => void;
   toggleTheme: () => void;
@@ -127,6 +158,7 @@ interface AppState {
   enterGuestMode: () => Promise<void>;
   signInGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
+  dismissAuthError: () => void;
   selectProfile: (profile: ViewerProfile) => void;
   clearActiveProfile: () => void;
   createProfile: (name: string, avatarKey: AvatarKey, isKids: boolean) => Promise<void>;
@@ -165,6 +197,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   selectedMovie: null,
   playingMovie: null,
   toast: null,
+  authPending: 'none',
+  authError: null,
 
   setTheme: (theme) => {
     if (typeof document !== 'undefined') {
@@ -286,35 +320,76 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   enterGuestMode: async () => {
+    if (get().authPending !== 'none') return;
     const profiles = get().profiles;
-    try {
-      const credential = await signInAnonymously(auth);
+    const fallbackProfile: ViewerProfile = {
+      id: 'prof-guest',
+      ownerId: get().guestId || 'guest-local',
+      name: 'Guest',
+      avatarKey: 'crimson',
+      isKids: false,
+      language: get().language,
+    };
+    const selectableProfile =
+      profiles.find((p) => p.id === get().activeProfile?.id) ?? profiles[0] ?? fallbackProfile;
+    const nextProfiles = profiles.length > 0 ? profiles : [fallbackProfile];
+
+    // Optimistically mark the session as guest so the buttons can never feel dead:
+    // Firebase Anonymous auth is only needed for shared Watch Together rooms.
+    const commitGuest = () => {
       saveLocalSnapshot({
         isGuest: true,
-        guestId: credential.user.uid,
-        activeProfileId: profiles[0]?.id ?? null,
+        profiles: nextProfiles,
+        activeProfileId: selectableProfile.id,
       });
-      set({ isGuest: true, guestId: credential.user.uid, activeProfile: profiles[0] ?? null });
+      set({
+        isGuest: true,
+        profiles: nextProfiles,
+        activeProfile: selectableProfile,
+        authPending: 'none',
+        authError: null,
+      });
+    };
+
+    // Local-only guest identity already exists (default profiles are seeded
+    // locally), so entering guest mode never has to wait on the network.
+    commitGuest();
+
+    try {
+      const credential = await signInAnonymously(auth);
+      saveLocalSnapshot({ isGuest: true, guestId: credential.user.uid });
+      set({ guestId: credential.user.uid, authPending: 'none' });
     } catch (error) {
-      const errorCode = error instanceof Error ? error.message : '';
+      const info = describeAuthError(error);
+      console.warn('AllFlix: anonymous sign-in unavailable, continuing as local guest.', info.kind);
+      set({ authPending: 'none' });
       get().showToast(
-        errorCode.includes('operation-not-allowed')
-          ? 'Enable Anonymous sign-in in Firebase Authentication to use guest rooms.'
-          : 'Guest sign-in failed. Check Firebase Authentication settings and try again.',
-        'error',
+        info.kind === 'provider-disabled'
+          ? 'Browsing locally as guest. Enable Anonymous sign-in in Firebase to join Watch Together rooms.'
+          : 'Browsing locally as guest. Shared rooms need a Firebase connection.',
+        'info',
       );
     }
   },
 
   signInGoogle: async () => {
+    if (get().authPending !== 'none') return;
+    set({ authPending: 'google', authError: null });
     try {
       await signInWithPopup(auth, googleProvider);
+      set({ authPending: 'none', authError: null });
       get().showToast('Signed in to AllFlix', 'success');
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unable to sign in';
-      get().showToast(message.includes('popup-closed') ? 'Sign-in cancelled' : 'Sign-in failed — Guest mode remains available', 'error');
+    } catch (error) {
+      const info = describeAuthError(error);
+      set({ authPending: 'none', authError: info.kind === 'cancelled' ? null : info.message });
+      if (info.kind === 'cancelled') {
+        return;
+      }
+      get().showToast(info.message, 'error');
     }
   },
+
+  dismissAuthError: () => set({ authError: null }),
 
   signOut: async () => {
     try {
@@ -323,7 +398,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       // ignore if guest
     }
     saveLocalSnapshot({ isGuest: false, activeProfileId: null });
-    set({ firebaseUser: null, isGuest: false, activeProfile: null });
+    set({ firebaseUser: null, isGuest: false, activeProfile: null, authError: null, authPending: 'none' });
   },
 
   selectProfile: (profile) => {

@@ -31,6 +31,7 @@ import {
   LIGHTING_PRESET_BRIGHTNESS,
   sanitizeChatInput,
 } from '../utils/cinemaLogic';
+import { describeAuthError } from '../utils/authErrors';
 import { auth, functions, realtimeDb, signInAnonymously } from './firebase';
 
 interface RoomIdentity {
@@ -122,8 +123,20 @@ const callable = <TRequest, TResponse>(name: string) =>
 
 async function ensureSignedIn(): Promise<string> {
   if (auth.currentUser) return auth.currentUser.uid;
-  const credential = await signInAnonymously(auth);
-  return credential.user.uid;
+  try {
+    const credential = await signInAnonymously(auth);
+    return credential.user.uid;
+  } catch (error) {
+    // Give the lobby an actionable reason instead of a raw Firebase code.
+    const info = describeAuthError(error);
+    throw new Error(
+      info.kind === 'provider-disabled'
+        ? 'Watch Together needs Anonymous sign-in enabled in Firebase Console → Authentication.'
+        : info.kind === 'network'
+          ? 'Watch Together could not reach Firebase. Check your connection and try again.'
+          : info.message,
+    );
+  }
 }
 
 export async function createWatchRoom(input: {
