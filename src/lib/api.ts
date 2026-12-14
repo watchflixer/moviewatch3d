@@ -6,3 +6,16 @@ export const isApiConfigured =
 export function apiUrl(path: string): string {
   return `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
 }
+
+export {
+  RoomServiceUnavailableError,
+  isRoomServiceUnavailable,
+  isFunctionsUnavailable,
+  functionsUnavailableError,
+} from '../utils/roomBackend';
+
+/**
+ * The bundled Express + Socket.IO server can back Watch Together whenever the
+ * app is served by it (dev, or an explicit VITE_API_URL host).
+ */
+export const canUseLocalRoomBackend = import.meta.env.DEV || Boolean(API_BASE_URL);

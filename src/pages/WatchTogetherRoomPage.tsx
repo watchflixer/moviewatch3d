@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import Hls from 'hls.js';
 import {
   Armchair,
@@ -36,6 +36,7 @@ import {
   RoomFullState,
 } from '../types/allflix';
 import { useAppStore } from '../store/useAppStore';
+import { canUseLocalRoomBackend } from '../lib/api';
 import { CinemaScene } from '../features/cinema/components/CinemaScene';
 import { CinemaQualityOption, useCinemaStore } from '../features/cinema/store/useCinemaStore';
 import { cinemaAudioEngine } from '../features/cinema/utils/spatialAudio';
@@ -43,7 +44,12 @@ import { LIGHTING_PRESET_BRIGHTNESS, computeSyncedTime, shouldSeekForDrift } fro
 import { loadYouTubeIframeAPI, YTPlayerInstance } from '../components/player/CustomYouTubePlayer';
 import { useWebRTCVoice } from '../hooks/useWebRTCVoice';
 import { AvatarBadge } from '../components/ui/BrandLogo';
-import { createRoomSocket, RoomSocket, verifyWatchRoomAccess } from '../lib/roomRealtime';
+import {
+  createRoomSocket,
+  enableLocalRoomSocket,
+  RoomSocket,
+  verifyWatchRoomAccess,
+} from '../lib/roomRealtime';
 import { auth } from '../lib/firebase';
 
 const REACTION_EMOJIS = ['👏', '😂', '😱', '❤️', '🍿', '🔥'];
@@ -62,6 +68,13 @@ function formatSec(sec: number): string {
 export const WatchTogetherRoomPage: React.FC = () => {
   const { roomId = '' } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  // The lobby tells us which backend created the room; a direct link defaults
+  // to Firebase and falls back to the bundled server if that is unreachable.
+  const [roomBackend, setRoomBackend] = useState<'firebase' | 'local'>(() => {
+    const state = location.state as { roomBackend?: 'firebase' | 'local' } | null;
+    return state?.roomBackend === 'local' ? 'local' : 'firebase';
+  });
   const {
     activeProfile,
     firebaseUser,
@@ -181,25 +194,44 @@ export const WatchTogetherRoomPage: React.FC = () => {
           setPasswordNeeded(true);
         } else if (code === 'functions/not-found') {
           setJoinError('This theater room could not be found or has ended.');
+        } else if (canUseLocalRoomBackend && roomBackend === 'firebase') {
+          // Cloud Functions are not reachable on this host: retry against the
+          // bundled Express + Socket.IO room server.
+          void enableLocalRoomSocket().then((ready) => {
+            if (!active) return;
+            if (ready) {
+              setRoomBackend('local');
+            } else {
+              setJoinError(
+                error instanceof Error ? error.message : 'Unable to reach the room service.',
+              );
+            }
+          });
         } else {
-          setJoinError(error instanceof Error ? error.message : 'Unable to reach Firebase room service.');
+          setJoinError(error instanceof Error ? error.message : 'Unable to reach room service.');
         }
       });
     return () => {
       active = false;
     };
-  }, [roomId]);
+  }, [roomId, roomBackend]);
 
-  // Connect to the Firebase room after access has been granted.
+  // Connect to the room after access has been granted. The local transport
+  // lazily loads socket.io-client, so the socket is only created once that
+  // module is ready — otherwise the first connect() would be a no-op.
   useEffect(() => {
     if (!passwordVerified || !roomId) return;
 
-    const socket = createRoomSocket(roomId, { username: myUsername, avatarKey: myAvatarKey });
-    socketRef.current = socket;
+    let cancelled = false;
+    let socket: RoomSocket | null = null;
 
-    socket.on('connect', () => {
+    const attachHandlers = (activeSocket: RoomSocket) => {
+      socket = activeSocket;
+      socketRef.current = activeSocket;
+
+    activeSocket.on('connect', () => {
       setSocketReady(true);
-      socket.emit(
+      activeSocket.emit(
         'room:join',
         { roomId, userId: myUserId, username: myUsername, avatarKey: myAvatarKey },
         (res: { ok?: boolean; state?: RoomFullState; error?: string }) => {
@@ -216,11 +248,11 @@ export const WatchTogetherRoomPage: React.FC = () => {
       );
     });
 
-    socket.on('room:state', (nextState: RoomFullState) => {
+    activeSocket.on('room:state', (nextState: RoomFullState) => {
       setRoomState(nextState);
     });
 
-    socket.on('chat:message', (msg: RoomChatMessage) => {
+    activeSocket.on('chat:message', (msg: RoomChatMessage) => {
       setRoomState((prev) =>
         prev
           ? {
@@ -236,7 +268,7 @@ export const WatchTogetherRoomPage: React.FC = () => {
       }
     });
 
-    socket.on('chat:typing', (payload: { userId: string; username: string; isTyping: boolean }) => {
+    activeSocket.on('chat:typing', (payload: { userId: string; username: string; isTyping: boolean }) => {
       if (payload.userId === myUserId) return;
       setTypingUsers((prev) => {
         const next = { ...prev };
@@ -246,29 +278,46 @@ export const WatchTogetherRoomPage: React.FC = () => {
       });
     });
 
-    socket.on('reaction:new', (rx: FloatingReaction) => {
+    activeSocket.on('reaction:new', (rx: FloatingReaction) => {
       setReactions((prev) => [...prev.slice(-18), rx]);
       window.setTimeout(() => {
         setReactions((prev) => prev.filter((item) => item.id !== rx.id));
       }, 2500);
     });
 
-    socket.on('room:kicked', () => {
+    activeSocket.on('room:kicked', () => {
       showToast('You were removed from the theater by the host.', 'error');
       navigate('/watch-together');
     });
-    socket.on('room:error', ({ message }) => {
+    activeSocket.on('room:error', ({ message }) => {
       setJoinError(message);
       showToast(message, 'error');
     });
 
-    socket.connect();
+    activeSocket.connect();
+    };
+
+    void (async () => {
+      if (roomBackend === 'local') {
+        const ready = await enableLocalRoomSocket();
+        if (!ready) {
+          if (!cancelled) setJoinError('The bundled room server could not be loaded.');
+          return;
+        }
+      }
+      if (cancelled) return;
+      attachHandlers(
+        createRoomSocket(roomId, { username: myUsername, avatarKey: myAvatarKey }, roomBackend),
+      );
+    })();
+
     return () => {
-      socket.disconnect();
+      cancelled = true;
+      socket?.disconnect();
       socketRef.current = null;
       setSocketReady(false);
     };
-  }, [passwordVerified, roomId, myUserId, myUsername, myAvatarKey]);
+  }, [passwordVerified, roomId, myUserId, myUsername, myAvatarKey, roomBackend]);
 
   const showYoutubeIn3D = viewMode === '3d' && cameraMode === 'seated';
   const playerSurfaceMode =

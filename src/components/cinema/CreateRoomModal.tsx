@@ -10,7 +10,7 @@ import { createWatchRoom } from '../../lib/roomRealtime';
 export const CreateRoomModal: React.FC<{
   initialMovie?: MovieItem | null;
   onClose: () => void;
-  onCreated: (room: RoomSummary) => void;
+  onCreated: (room: RoomSummary, usedLocalBackend: boolean) => void;
 }> = ({ initialMovie, onClose, onCreated }) => {
   const { activeProfile, firebaseUser, showToast } = useAppStore();
   const { data: discoverData } = useQuery({
@@ -46,7 +46,7 @@ export const CreateRoomModal: React.FC<{
     setSubmitting(true);
     try {
       const movie = availableMovies.find((item) => item.id === movieId) ?? CATALOG_MOVIES[0];
-      const room = await createWatchRoom({
+      const { room, usedLocalBackend } = await createWatchRoom({
         name: name.trim(),
         movie,
         hostName: activeProfile?.name ?? firebaseUser?.displayName ?? 'Guest Host',
@@ -55,7 +55,7 @@ export const CreateRoomModal: React.FC<{
         maxSeats,
         playbackControl,
       });
-      onCreated(room);
+      onCreated(room, usedLocalBackend);
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Could not create theater room', 'error');
     } finally {

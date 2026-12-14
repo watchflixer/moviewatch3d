@@ -32,6 +32,13 @@ import {
   sanitizeChatInput,
 } from '../utils/cinemaLogic';
 import { describeAuthError } from '../utils/authErrors';
+import {
+  API_BASE_URL,
+  canUseLocalRoomBackend,
+  functionsUnavailableError,
+  isFunctionsUnavailable,
+  isRoomServiceUnavailable,
+} from './api';
 import { auth, functions, realtimeDb, signInAnonymously } from './firebase';
 
 interface RoomIdentity {
@@ -121,6 +128,103 @@ export interface RoomSocket {
 const callable = <TRequest, TResponse>(name: string) =>
   httpsCallable<TRequest, TResponse>(functions, name);
 
+/**
+ * Calls a Firebase Cloud Function, falling back to the bundled Express server
+ * when the Functions are not deployed (the common case: they require Blaze).
+ */
+async function callRoomService<TRequest, TResponse>(
+  name: string,
+  localPath: string,
+  localMethod: 'GET' | 'POST',
+  payload: TRequest,
+): Promise<TResponse> {
+  try {
+    const result = await callable<TRequest, TResponse>(name)(payload);
+    return result.data;
+  } catch (error) {
+    if (!isFunctionsUnavailable(error) || !canUseLocalRoomBackend) {
+      throw error;
+    }
+    const response = await fetch(`${API_BASE_URL}${localPath}`, {
+      method: localMethod,
+      headers: { 'Content-Type': 'application/json' },
+      body: localMethod === 'GET' ? undefined : JSON.stringify(payload),
+    }).catch(() => null);
+    if (!response) {
+      throw isFunctionsUnavailable(error) ? functionsUnavailableError() : error;
+    }
+    if (!response.ok) {
+      const body = (await response.json().catch(() => ({}))) as { error?: string; requiresPassword?: boolean };
+      throw new Error(body.error ?? `Room service failed (${response.status}).`);
+    }
+    return (await response.json()) as TResponse;
+  }
+}
+
+type LocalSocket = {
+  id: string;
+  on: (event: string, handler: (...args: never[]) => void) => LocalSocket;
+  off: (event: string, handler: (...args: never[]) => void) => LocalSocket;
+  emit: (event: string, ...args: unknown[]) => void;
+  connect: () => void;
+  disconnect: () => void;
+};
+
+let localSocketFactory: ((roomId: string) => LocalSocket) | null = null;
+
+/**
+ * Adapter over the Express/Socket.IO room backend. It implements the same
+ * RoomSocket contract as the Firebase implementation, so the room page is
+ * unaware of which backend is serving it.
+ */
+class LocalRoomSocket implements RoomSocket {
+  private socket: LocalSocket | null = null;
+  private handlers = new Set<{ event: string; handler: (...args: never[]) => void }>();
+
+  constructor(
+    private roomId: string,
+    private identity: RoomIdentity,
+  ) {}
+
+  get id(): string {
+    return this.socket?.id ?? this.roomId;
+  }
+
+  on<K extends keyof RoomEventHandlers>(event: K, handler: RoomEventHandlers[K]): this {
+    const wrapped = handler as unknown as (...args: never[]) => void;
+    this.handlers.add({ event, handler: wrapped });
+    this.socket?.on(event, wrapped);
+    return this;
+  }
+
+  off<K extends keyof RoomEventHandlers>(event: K, handler: RoomEventHandlers[K]): this {
+    const wrapped = handler as unknown as (...args: never[]) => void;
+    for (const entry of this.handlers) {
+      if (entry.event === event && entry.handler === wrapped) this.handlers.delete(entry);
+    }
+    this.socket?.off(event, wrapped);
+    return this;
+  }
+
+  emit<K extends RoomCommand>(event: K, ...args: RoomCommandArguments[K]): void {
+    this.socket?.emit(event, ...args);
+  }
+
+  connect(): void {
+    if (!localSocketFactory) return;
+    this.socket = localSocketFactory(this.roomId);
+    for (const entry of this.handlers) {
+      this.socket.on(entry.event, entry.handler);
+    }
+    this.socket.connect();
+  }
+
+  disconnect(): void {
+    this.socket?.disconnect();
+    this.socket = null;
+  }
+}
+
 async function ensureSignedIn(): Promise<string> {
   if (auth.currentUser) return auth.currentUser.uid;
   try {
@@ -139,6 +243,12 @@ async function ensureSignedIn(): Promise<string> {
   }
 }
 
+export interface RoomCreateResult {
+  room: RoomSummary;
+  /** True when the bundled Express server served the request instead of Firebase. */
+  usedLocalBackend: boolean;
+}
+
 export async function createWatchRoom(input: {
   name: string;
   movie: MovieItem;
@@ -147,31 +257,83 @@ export async function createWatchRoom(input: {
   password: string;
   maxSeats: number;
   playbackControl: PlaybackControlMode;
-}): Promise<RoomSummary> {
+}): Promise<RoomCreateResult> {
   await ensureSignedIn();
-  const result = await callable<typeof input, { room: RoomSummary }>('createWatchRoom')(input);
-  return result.data.room;
+  try {
+    const result = await callable<typeof input, { room: RoomSummary }>('createWatchRoom')(input);
+    return { room: result.data.room, usedLocalBackend: false };
+  } catch (error) {
+    if (!isFunctionsUnavailable(error) || !canUseLocalRoomBackend) throw error;
+    const data = await callRoomService<Record<string, unknown>, { room: RoomSummary }>(
+      'createWatchRoom',
+      '/api/rooms',
+      'POST',
+      {
+        name: input.name,
+        movieId: input.movie.id,
+        hostUserId: auth.currentUser?.uid ?? 'guest-host',
+        hostName: input.hostName,
+        isPrivate: input.isPrivate,
+        password: input.password,
+        maxSeats: input.maxSeats,
+        playbackControl: input.playbackControl,
+      },
+    );
+    return { room: data.room, usedLocalBackend: true };
+  }
 }
 
 export async function listPublicWatchRooms(): Promise<RoomSummary[]> {
   await ensureSignedIn();
-  const result = await callable<Record<string, never>, { rooms: RoomSummary[] }>('listPublicWatchRooms')({});
-  return result.data.rooms;
+  try {
+    const result = await callable<Record<string, never>, { rooms: RoomSummary[] }>('listPublicWatchRooms')({});
+    return result.data.rooms;
+  } catch (error) {
+    if (!isFunctionsUnavailable(error) || !canUseLocalRoomBackend) throw error;
+    const data = await callRoomService<Record<string, never>, { rooms: RoomSummary[] }>(
+      'listPublicWatchRooms',
+      '/api/rooms',
+      'GET',
+      {},
+    );
+    return data.rooms;
+  }
 }
 
 export async function joinWatchRoomByCode(code: string, password?: string): Promise<RoomSummary> {
   await ensureSignedIn();
-  const result = await callable<{ code: string; password?: string }, { room: RoomSummary }>(
-    'joinWatchRoomByCode',
-  )({ code, password });
-  return result.data.room;
+  try {
+    const result = await callable<{ code: string; password?: string }, { room: RoomSummary }>(
+      'joinWatchRoomByCode',
+    )({ code, password });
+    return result.data.room;
+  } catch (error) {
+    if (!isFunctionsUnavailable(error) || !canUseLocalRoomBackend) throw error;
+    const data = await callRoomService<{ code: string; password?: string }, { room: RoomSummary }>(
+      'joinWatchRoomByCode',
+      '/api/rooms/join-by-code',
+      'POST',
+      { code, password },
+    );
+    return data.room;
+  }
 }
 
 export async function verifyWatchRoomAccess(roomId: string, password?: string): Promise<void> {
   await ensureSignedIn();
-  await callable<{ roomId: string; password?: string }, { ok: boolean; room: RoomSummary }>(
-    'verifyWatchRoomAccess',
-  )({ roomId, password });
+  try {
+    await callable<{ roomId: string; password?: string }, { ok: boolean; room: RoomSummary }>(
+      'verifyWatchRoomAccess',
+    )({ roomId, password });
+  } catch (error) {
+    if (!isFunctionsUnavailable(error) || !canUseLocalRoomBackend) throw error;
+    await callRoomService<{ password?: string }, { ok: boolean }>(
+      'verifyWatchRoomAccess',
+      `/api/rooms/${encodeURIComponent(roomId)}/verify`,
+      'POST',
+      { password },
+    );
+  }
 }
 
 function objectValues<T>(value: unknown): T[] {
@@ -700,6 +862,36 @@ class FirebaseRoomSocket implements RoomSocket {
   }
 }
 
-export function createRoomSocket(roomId: string, identity: RoomIdentity): RoomSocket {
+export function createRoomSocket(
+  roomId: string,
+  identity: RoomIdentity,
+  backend: 'firebase' | 'local' = 'firebase',
+): RoomSocket {
+  if (backend === 'local') {
+    return new LocalRoomSocket(roomId, identity);
+  }
   return new FirebaseRoomSocket(roomId, identity);
+}
+
+/**
+ * Lazily loads socket.io-client so the Express-backed room transport is only
+ * bundled when it is actually used.
+ */
+export async function enableLocalRoomSocket(): Promise<boolean> {
+  if (localSocketFactory) return true;
+  try {
+    const { io } = await import('socket.io-client');
+    localSocketFactory = (roomId: string) => {
+      const socket = io(API_BASE_URL || window.location.origin, {
+        transports: ['websocket', 'polling'],
+        autoConnect: false,
+      });
+      // The local server keys rooms by room id; the page emits it on every command.
+      void roomId;
+      return socket as unknown as LocalSocket;
+    };
+    return true;
+  } catch {
+    return false;
+  }
 }
