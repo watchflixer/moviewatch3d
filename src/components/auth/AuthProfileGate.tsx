@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { AlertCircle, Loader2, Plus, ShieldCheck, UserCheck } from 'lucide-react';
+import { AlertCircle, Copy, Loader2, Plus, ShieldCheck, UserCheck } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { AvatarBadge, BrandLogo } from '../ui/BrandLogo';
 import { AvatarKey } from '../../types/allflix';
 import { getDictionary } from '../../i18n/messages';
+import { describeSignInEnvironment, requiredAuthDomains } from '../../utils/authEnvironment';
 
 const AVATAR_KEYS: AvatarKey[] = ['crimson', 'amber', 'emerald', 'cobalt', 'slate', 'obsidian'];
 
@@ -20,7 +21,10 @@ export const AuthProfileGate: React.FC = () => {
     signOut,
     authPending,
     authError,
+    authNeedsTopLevelTab,
+    continueGoogleInNewTab,
     dismissAuthError,
+    showToast,
   } = useAppStore();
 
   const t = getDictionary(language);
@@ -29,7 +33,24 @@ export const AuthProfileGate: React.FC = () => {
   const [newAvatar, setNewAvatar] = useState<AvatarKey>('crimson');
   const [isKids, setIsKids] = useState(false);
 
+  const [copied, setCopied] = useState<string | null>(null);
+  const [env] = useState(() => describeSignInEnvironment());
   const isAuthenticatedOrGuest = Boolean(firebaseUser) || isGuest;
+
+  const currentOrigin = typeof window === 'undefined' ? '' : window.location.origin;
+  const currentHost = typeof window === 'undefined' ? '' : window.location.hostname;
+
+  const authDomains = requiredAuthDomains(currentHost);
+
+  const copyHost = async (host: string) => {
+    try {
+      await navigator.clipboard.writeText(host);
+      setCopied(host);
+      window.setTimeout(() => setCopied((current) => (current === host ? null : current)), 2000);
+    } catch {
+      showToast(`Add this domain in Firebase: ${host}`, 'info');
+    }
+  };
 
   if (!isAuthenticatedOrGuest) {
     return (
@@ -61,22 +82,73 @@ export const AuthProfileGate: React.FC = () => {
                 className="flex items-start gap-2.5 rounded-xl border border-[#E50914]/40 bg-[#E50914]/10 p-3.5 text-xs leading-relaxed text-[#FFD9DB]"
               >
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <div className="flex-1 space-y-1">
+                <div className="flex-1 space-y-2">
                   <p>{authError}</p>
-                  <button
-                    type="button"
-                    onClick={dismissAuthError}
-                    className="text-[10px] font-semibold uppercase tracking-wide text-[#FFD9DB]/70 hover:text-white"
-                  >
-                    Dismiss
-                  </button>
+                  <div className="flex items-center gap-3">
+                    {authNeedsTopLevelTab && (
+                      <button
+                        type="button"
+                        onClick={continueGoogleInNewTab}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#E50914] text-white text-[10px] font-semibold uppercase tracking-wide hover:bg-[#c80812]"
+                      >
+                        Open in new tab
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={dismissAuthError}
+                      className="text-[10px] font-semibold uppercase tracking-wide text-[#FFD9DB]/70 hover:text-white"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
 
+            {env.isEmbedded && (
+              <div className="rounded-xl border border-[#E50914]/30 bg-[#E50914]/[0.07] p-3.5 text-[11px] leading-relaxed text-[#FFD9DB]">
+                Naka-embed na preview ito. Bubukas ang Google sign-in sa <span className="font-semibold">bagong tab</span> —
+                pagkatapos mong pumili ng account, balik lang dito at awtomatikong naka-sign in ka na.
+              </div>
+            )}
+
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5 text-[11px] leading-relaxed text-[#9AA1B2] space-y-2">
+              <p className="font-semibold text-white/80">Checklist para gumana ang Google sign-in</p>
+              <ol className="list-decimal list-inside space-y-1">
+                <li>
+                  Firebase Console → <span className="text-white/70">Authentication → Settings → Authorized domains</span>
+                </li>
+                <li className="space-y-1.5">
+                  <span>Idagdag ang mga domain na ito (isa-isa, walang `https://`):</span>
+                  <ul className="space-y-1 pl-1">
+                    {authDomains.map((host) => (
+                      <li key={host} className="flex items-center gap-1.5">
+                        <code className="px-1.5 py-0.5 rounded bg-black/50 text-[#FFD9DB] font-mono text-[10px] break-all">
+                          {host}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => void copyHost(host)}
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] font-semibold text-white shrink-0"
+                        >
+                          <Copy className="w-3 h-3" />
+                          {copied === host ? 'Copied' : 'Copy'}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+                <li>
+                  Buksan ang app sa sariling tab (hindi sa embedded preview) at i-click ulit ang Google button.
+                </li>
+              </ol>
+              <p className="text-[10px] text-[#9AA1B2]/70 break-all">Origin: {currentOrigin || 'unknown'}</p>
+            </div>
+
             <button
               type="button"
-              onClick={() => void signInGoogle()}
+              onClick={() => (env.isEmbedded ? continueGoogleInNewTab() : void signInGoogle())}
               disabled={authPending !== 'none'}
               aria-busy={authPending === 'google'}
               className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#E50914] hover:bg-[#c80812] text-white font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
@@ -86,7 +158,11 @@ export const AuthProfileGate: React.FC = () => {
               ) : (
                 <ShieldCheck className="w-4 h-4" />
               )}
-              {authPending === 'google' ? 'Connecting to Google…' : t.signInGoogle}
+              {authPending === 'google'
+                ? 'Connecting to Google…'
+                : env.isEmbedded
+                  ? 'Sign in with Google (new tab)'
+                  : t.signInGoogle}
             </button>
 
             <button

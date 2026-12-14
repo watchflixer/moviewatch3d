@@ -3,6 +3,8 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signInAnonymously,
   signOut as fbSignOut,
 } from 'firebase/auth';
@@ -32,6 +34,8 @@ export const realtimeDb = getDatabase(
 );
 export const functions = getFunctions(app);
 export const googleProvider = new GoogleAuthProvider();
+// Always let the user choose which Google account to use.
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export enum OperationType {
   CREATE = 'create',
@@ -99,6 +103,8 @@ void testConnection();
 
 export {
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signInAnonymously,
   fbSignOut,
   doc,

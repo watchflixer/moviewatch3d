@@ -9,6 +9,12 @@ import {
 import { CATALOG_MOVIES } from '../data/catalog';
 import { describeAuthError } from '../utils/authErrors';
 import {
+  buildSignInUrl,
+  describeSignInEnvironment,
+  isInstantPopupClose,
+  openTopLevelTab,
+} from '../utils/authEnvironment';
+import {
   auth,
   collection,
   db,
@@ -16,6 +22,7 @@ import {
   doc,
   fbSignOut,
   getDocs,
+  getRedirectResult,
   googleProvider,
   handleFirestoreError,
   limit,
@@ -25,6 +32,7 @@ import {
   signInAnonymously,
   setDoc,
   signInWithPopup,
+  signInWithRedirect,
   where,
 } from '../lib/firebase';
 
@@ -147,6 +155,8 @@ interface AppState {
   toast: ToastMessage | null;
   /** Which auth action is currently in flight, so the gate can show progress. */
   authPending: 'none' | 'google' | 'guest';
+  /** Set when the Google popup cannot work here (embedded frame). */
+  authNeedsTopLevelTab: boolean;
   /** Human-readable reason the last auth attempt failed (null when clear). */
   authError: string | null;
 
@@ -158,7 +168,12 @@ interface AppState {
   enterGuestMode: () => Promise<void>;
   signInGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
+  continueGoogleInNewTab: () => void;
+  /** Starts the Google redirect flow in this tab (used by the sign-in tab). */
+  startGoogleRedirect: () => Promise<void>;
   dismissAuthError: () => void;
+  /** Consumes a mid-flight redirect sign-in result after the page reloads. */
+  checkRedirectSignInResult: () => Promise<void>;
   selectProfile: (profile: ViewerProfile) => void;
   clearActiveProfile: () => void;
   createProfile: (name: string, avatarKey: AvatarKey, isKids: boolean) => Promise<void>;
@@ -199,6 +214,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   toast: null,
   authPending: 'none',
   authError: null,
+  authNeedsTopLevelTab: false,
 
   setTheme: (theme) => {
     if (typeof document !== 'undefined') {
@@ -374,22 +390,119 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   signInGoogle: async () => {
     if (get().authPending !== 'none') return;
+    const env = describeSignInEnvironment();
     set({ authPending: 'google', authError: null });
+
+    // A popup cannot survive inside an embedded frame, so go straight to the
+    // redirect flow there instead of opening a window the browser will kill.
+    if (env.isEmbedded) {
+      try {
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      } catch (error) {
+        const info = describeAuthError(error);
+        set({
+          authPending: 'none',
+          authError: info.message,
+          authNeedsTopLevelTab: true,
+        });
+        get().showToast(info.message, 'error');
+        return;
+      }
+    }
+
+    const startedAt = Date.now();
     try {
       await signInWithPopup(auth, googleProvider);
-      set({ authPending: 'none', authError: null });
+      set({ authPending: 'none', authError: null, authNeedsTopLevelTab: false });
       get().showToast('Signed in to AllFlix', 'success');
     } catch (error) {
       const info = describeAuthError(error);
-      set({ authPending: 'none', authError: info.kind === 'cancelled' ? null : info.message });
-      if (info.kind === 'cancelled') {
+
+      // A popup that dies instantly was never shown to the user — the browser
+      // or an extension blocked it. Report that honestly instead of "cancelled".
+      if (info.kind === 'cancelled' && isInstantPopupClose(startedAt, Date.now())) {
+        const message =
+          'Your browser blocked the Google sign-in window. Allow pop-ups for this site, or open the app in a new tab and try again.';
+        set({
+          authPending: 'none',
+          authError: message,
+          authNeedsTopLevelTab: true,
+        });
+        get().showToast(message, 'error');
         return;
       }
+
+      if (info.kind === 'cancelled') {
+        set({ authPending: 'none', authError: null });
+        return;
+      }
+
+      // Popup blocked/unsupported: retry with a full-page redirect, which works
+      // wherever the domain is authorized.
+      if (info.kind === 'popup-blocked' || info.kind === 'network') {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectError) {
+          const redirectInfo = describeAuthError(redirectError);
+          set({
+            authPending: 'none',
+            authError: redirectInfo.message,
+            authNeedsTopLevelTab: redirectInfo.isEnvironmentIssue,
+          });
+          get().showToast(redirectInfo.message, 'error');
+          return;
+        }
+      }
+
+      set({
+        authPending: 'none',
+        authError: info.message,
+        authNeedsTopLevelTab: info.isEnvironmentIssue,
+      });
       get().showToast(info.message, 'error');
     }
   },
 
-  dismissAuthError: () => set({ authError: null }),
+  continueGoogleInNewTab: () => {
+    const url = buildSignInUrl(window.location.href);
+    if (openTopLevelTab(url)) {
+      set({ authError: null });
+      get().showToast('Opened a sign-in tab. Finish there, then come back — you stay signed in.', 'info');
+      return;
+    }
+    set({ authError: `Allow pop-ups to open the sign-in tab, or copy this link: ${url}` });
+    get().showToast('Could not open a new tab — allow pop-ups and try again.', 'error');
+  },
+
+  startGoogleRedirect: async () => {
+    if (get().authPending !== 'none') return;
+    set({ authPending: 'google', authError: null });
+    try {
+      await signInWithRedirect(auth, googleProvider);
+    } catch (error) {
+      const info = describeAuthError(error);
+      set({ authPending: 'none', authError: info.message });
+      get().showToast(info.message, 'error');
+    }
+  },
+
+  checkRedirectSignInResult: async () => {
+    try {
+      const result = await getRedirectResult(auth);
+      if (result?.user) {
+        set({ authError: null, authNeedsTopLevelTab: false, authPending: 'none' });
+        get().showToast('Signed in to AllFlix', 'success');
+      }
+    } catch (error) {
+      const info = describeAuthError(error);
+      if (info.kind === 'cancelled') return;
+      set({ authError: info.message, authPending: 'none', authNeedsTopLevelTab: info.isEnvironmentIssue });
+    }
+  },
+
+  dismissAuthError: () => set({ authError: null, authNeedsTopLevelTab: false }),
 
   signOut: async () => {
     try {
