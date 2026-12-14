@@ -73,7 +73,7 @@ AllFlix is an ad-free legal cinema streaming application featuring a Netflix-ins
 
 ### Firebase Rooms (GitHub Pages frontend)
 Watch Together runs directly on Firebase and does not require a separate Render/Railway room server:
-1. In Firebase Console, enable **Anonymous** under Authentication → Sign-in method. This lets guest users participate while Firebase rules still authenticate room writes.
+1. In Firebase Console, enable **Google** and **Anonymous** under Authentication → Sign-in method. Add the deployed site domain (for GitHub Pages, `watchflixer.github.io`) under Authentication → Settings → Authorized domains. Google sign-in uses a popup when available and falls back to a redirect when popups are blocked; anonymous sign-in lets guests participate while Firebase rules still authenticate room writes.
 2. Create a Realtime Database in the same project. Confirm `databaseURL` in `firebase-applet-config.json` matches the database URL shown in Firebase Console.
 3. Switch the Firebase project to the **Blaze** plan for Cloud Functions, then deploy the room functions and Realtime Database rules:
    ```bash

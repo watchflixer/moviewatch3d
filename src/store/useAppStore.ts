@@ -24,6 +24,7 @@ import {
   signInAnonymously,
   setDoc,
   signInWithPopup,
+  signInWithRedirect,
   where,
 } from '../lib/firebase';
 
@@ -311,8 +312,35 @@ export const useAppStore = create<AppState>((set, get) => ({
       await signInWithPopup(auth, googleProvider);
       get().showToast('Signed in to AllFlix', 'success');
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unable to sign in';
-      get().showToast(message.includes('popup-closed') ? 'Sign-in cancelled' : 'Sign-in failed — Guest mode remains available', 'error');
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err && typeof err.code === 'string'
+          ? err.code
+          : '';
+
+      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectError) {
+          err = redirectError;
+        }
+      }
+
+      const redirectCode =
+        typeof err === 'object' && err !== null && 'code' in err && typeof err.code === 'string'
+          ? err.code
+          : code;
+      const message =
+        redirectCode === 'auth/popup-closed-by-user'
+          ? 'Sign-in cancelled'
+          : redirectCode === 'auth/operation-not-allowed' || redirectCode === 'auth/admin-restricted-operation'
+            ? 'Google sign-in is disabled in Firebase Authentication. Enable the Google provider.'
+            : redirectCode === 'auth/unauthorized-domain'
+              ? 'This website domain is not authorized for Firebase sign-in.'
+              : redirectCode
+                ? `Sign-in failed (${redirectCode}). Check Firebase Authentication settings.`
+                : 'Sign-in failed — Guest mode remains available.';
+      get().showToast(message, 'error');
     }
   },
 
